@@ -30,6 +30,8 @@ AI가 복구돼도 무엇을 다시 보내야 하는지 알 수 없었습니다.
 
 ## 접근 방법
 
+![추천 프로필 갱신 아웃박스 흐름](./profile-sync-flow.png)
+
 그래서 AI 호출을 요청 흐름에서 분리하고, 갱신해야 한다는 사실 자체를 DB에 남기기로 했습니다.
 
 온보딩 완료와 선호 수정 트랜잭션 안에서 사용자별 갱신 작업을 함께 기록합니다.
@@ -61,6 +63,22 @@ AI 장애 시에는 30초부터 시작해 최대 15분 간격으로 재시도합
 작업을 기록할 때 개인화 동의가 있었더라도, 실행 시점에 동의가 철회됐거나 회원이 제한 상태라면 전송하지 않습니다.
 
 비동기로 미루는 순간, 기록 시점의 판단과 실행 시점의 판단이 달라질 수 있기 때문입니다.
+
+이후 `bookjeok` 현재 구현에서는 이 실행 시점 판단이 탈퇴·제한·개인화 동의 확인과 영구 오류 분류까지 확장되어 있습니다. (`src/main/java/com/book/core/onboarding/application/usecase/ProcessProfileSyncJobUseCase.java`)
+
+```java
+private boolean deletionRequired(final Long userId) {
+    return withdrawalConfirmed.execute(userId)
+        || (!userRestriction.execute(userId) && !agreement.execute(userId));
+}
+
+private boolean updateAllowed(final Long userId) {
+    return !userRestriction.execute(userId)
+        && onboarding.findActiveByUserId(userId)
+            .filter(state -> state.onboardingStatus() == OnboardingStatus.COMPLETED)
+            .isPresent();
+}
+```
 
 ## 결과와 수치
 
