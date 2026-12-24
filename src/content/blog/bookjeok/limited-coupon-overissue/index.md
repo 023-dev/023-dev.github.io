@@ -63,6 +63,8 @@ Optional<Coupon> findByIdForUpdate(@Param("couponId") Long couponId);
 
 ## 결과와 수치
 
+![선착순 쿠폰 초과 발급 재현과 비관적 락 적용](./overissue-chart.png)
+
 락 적용 후 같은 목표 설정으로 실행한 부하 캡처에서는 발급 수량과 보유 쿠폰 행이 모두 5,000으로 일치했습니다.
 초과 발급과 카운트 불일치는 사라졌습니다.
 
