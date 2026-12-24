@@ -28,6 +28,8 @@ DB는 롤백되지만, Redis에는 재고 0과 매진 키가 그대로 남습니
 
 ## 접근 방법
 
+![쿠폰 재고 읽기 전용 대사 판정 흐름](./reconciliation-flow.png)
+
 쿠폰 ID 하나를 기준으로 MySQL과 Redis를 차례로 조회하고 비교 결과만 반환합니다.
 데이터는 절대 수정하지 않습니다.
 
@@ -53,6 +55,31 @@ Redis는 로컬 캐시인 Caffeine을 거치지 않고 `MGET`으로 `stock`과 `
 대사의 목적은 원본 상태 확인입니다.
 캐시에 남은 오래된 매진 신호를 읽으면 판정 자체가 틀어질 수 있습니다.
 두 키를 한 번에 읽어 조회 시점 차이도 줄였습니다.
+
+판정 결과 객체는 기대 재고와 실제 Redis 재고의 차이, 이력 건수 불일치, 잘못된 매진 신호 여부를 메서드로 명확하게 드러냅니다. (`bookjeok` 현재 구현 기준: `src/main/java/com/book/core/coupon/application/result/CouponStockReconciliationResult.java`)
+
+```java
+public long expectedStock() {
+    return (long) totalQuantity - issuedQuantity - pendingReservations;
+}
+
+public boolean hasUnexpectedSoldOutSignal() {
+    return stableSnapshot && soldOutSignalPresent && expectedStock() > 0;
+}
+
+public CouponReconcileOutcome outcome() {
+    if (!stableSnapshot) {
+        return CouponReconcileOutcome.SNAPSHOT_CHANGED;
+    }
+    if (redisStock == null) {
+        return CouponReconcileOutcome.REDIS_STOCK_MISSING;
+    }
+    if (redisStock < 0 || stockDifference() != 0 || hasIssuanceCountMismatch() || hasUnexpectedSoldOutSignal()) {
+        return CouponReconcileOutcome.DRIFT;
+    }
+    return pendingReservations > 0 ? CouponReconcileOutcome.PENDING : CouponReconcileOutcome.MATCHED;
+}
+```
 
 ## 결과와 수치
 
