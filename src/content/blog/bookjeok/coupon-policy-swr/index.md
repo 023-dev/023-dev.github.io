@@ -54,6 +54,29 @@ fresh 구간이면 `HIT`, stale 구간에서 갱신 락을 잡았으면 기존 �
 
 판단과 락 획득을 Lua 한 번으로 묶어, 여러 요청이 동시에 갱신을 시작하는 틈을 없앴습니다.
 
+실제 스크립트(`src/main/resources/lua/cache-single-flight-swr.lua`)는 다음과 같이 `HIT`, `STALE_REFRESH`, `LOAD`, `WAIT` 네 갈래로 나뉩니다.
+
+```lua
+local data = redis.call('HMGET', KEYS[1], 'value', 'fetchedAtMs')
+local value, fetchedAtStr = data[1], data[2]
+
+if not value then
+    local acquired = redis.call('SET', KEYS[2], ARGV[3], 'NX', 'PX', ARGV[4])
+    if acquired then return {'LOAD', ''} end
+    return {'WAIT', ''}
+end
+
+local now = tonumber(ARGV[1])
+local fetchedAt = tonumber(fetchedAtStr)
+if now - fetchedAt < tonumber(ARGV[2]) then
+    return {'HIT', value, stockState}
+end
+
+local acquired = redis.call('SET', KEYS[2], ARGV[3], 'NX', 'PX', ARGV[4])
+if acquired then return {'STALE_REFRESH', value, stockState} end
+return {'HIT', value, stockState}
+```
+
 갱신 락 해제는 토큰이 일치할 때만 지우는 Lua로 처리했습니다.
 로딩과 락 해제가 함께 실패하면 원래 예외를 전파하고, 락 해제 실패는 경고로 남겼습니다.
 정책 DB 조회 카운터는 UseCase에서 한 번만 집계해, 백그라운드 갱신 조회가 중복으로 세어지지 않게 했습니다.
@@ -66,6 +89,8 @@ fresh 구간이면 `HIT`, stale 구간에서 갱신 락을 잡았으면 기존 �
 또 락 토큰은 해제할 때만 검사하므로, 락 만료 후 끝난 작업이 캐시를 덮어쓸 수 있는 한계도 있습니다.
 
 ## 결과와 수치
+
+![싱글 플라이트 vs SWR 로컬 측정 비교](./swr-benchmark.png)
 
 발급 시작 전이고 총수량이 1장인 쿠폰에 초당 500회, 30초 동안 요청을 보내는 같은 시나리오로 측정했습니다.
 기대 응답은 `400/E4000`이었고, DB 발급량과 보유 쿠폰 행은 각각 0건이었습니다.
