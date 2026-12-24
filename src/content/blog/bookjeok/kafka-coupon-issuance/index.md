@@ -23,6 +23,8 @@ series: "북적북적 개발기"
 
 ## 접근 방법
 
+![Kafka 기반 쿠폰 비동기 발급 흐름](./kafka-flow.png)
+
 그래서 발급을 '접수'와 '발급 반영' 두 단계로 나눴습니다.
 
 발급 API는 Redis Lua 스크립트로 재고 차감과 미발행 요청 기록을 함께 처리한 뒤 `202`를 반환합니다.
@@ -37,6 +39,21 @@ series: "북적북적 개발기"
 
 소비자는 메시지를 `IssuanceRequested`로 변환해 `PersistAcceptedCouponIssueUseCase`로 DB에 저장합니다.
 MySQL 발급 저장을 커밋한 뒤에야 Kafka 오프셋을 반영합니다.
+
+소비자 리스너는 `ackMode = "RECORD"`로 레코드 단위 처리를 마친 뒤 오프셋을 반영합니다. (`bookjeok`: `src/main/java/com/book/core/coupon/infrastructure/messaging/CouponIssueKafkaConsumer.java`)
+
+```java
+@KafkaListener(
+    topics = "${coupon.kafka.topic}",
+    groupId = "${coupon.kafka.group:book-coupon-issuance-redis}",
+    concurrency = "${coupon.kafka.workers:1}",
+    ackMode = "RECORD",
+    properties = "auto.offset.reset=earliest"
+)
+public void receive(final String payload) {
+    persistence.execute(objectMapper.readValue(payload, IssuanceRequested.class));
+}
+```
 
 순서를 이렇게 잡으면 저장 전에 장애가 나도 메시지를 다시 읽을 수 있습니다.
 반대로 저장 후 오프셋 반영 전에 장애가 나면 같은 메시지를 다시 처리할 수 있으므로, 중복 처리에 대한 방어는 별도로 확인해야 합니다.
