@@ -49,6 +49,8 @@ DB 발급량은 `issued_quantity < total_quantity` 조건을 만족할 때만 �
 
 ## 결과와 수치
 
+![쿠폰 발급 정책 Redis Cache-Aside 전후 비교](./redis-cache-benchmark.png)
+
 같은 조건(초당 500회, 30초)으로 다시 측정했습니다.
 
 | 지표 | 캐시 미적용 | Redis 정책 캐시 |
