@@ -1,5 +1,5 @@
 ---
-visible: false
+visible: true
 title: "없는 쿠폰도 캐시하자: 부재 캐시와 사용자별 요청 제한으로 DB 지키기"
 date: 2026-12-19 12:00:00
 tags:

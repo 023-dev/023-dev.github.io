@@ -1,5 +1,5 @@
 ---
-visible: false
+visible: true
 title: "AI가 멈춰도 온보딩은 끝나야 한다: 추천 프로필 갱신을 작업으로 남기기"
 date: 2026-12-22 12:00:00
 tags:

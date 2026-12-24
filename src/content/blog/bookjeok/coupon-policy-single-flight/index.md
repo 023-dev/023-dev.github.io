@@ -1,5 +1,5 @@
 ---
-visible: false
+visible: true
 title: "캐시가 비는 순간, 모두가 DB로 달려갔다: 쿠폰 정책 싱글 플라이트"
 date: 2026-12-16 12:00:00
 tags:

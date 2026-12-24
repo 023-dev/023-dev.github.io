@@ -1,5 +1,5 @@
 ---
-visible: false
+visible: true
 title: "쿠폰 발급을 접수와 저장으로 나누기: Redis Streams 전환기"
 date: 2026-12-21 12:00:00
 tags:

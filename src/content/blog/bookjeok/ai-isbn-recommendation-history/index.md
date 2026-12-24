@@ -1,5 +1,5 @@
 ---
-visible: false
+visible: true
 title: "같은 책인데 ID가 다르다: AI 연동 식별자를 ISBN으로 바꾸기"
 date: 2026-12-23 12:00:00
 tags:

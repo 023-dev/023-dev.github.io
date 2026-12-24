@@ -1,5 +1,5 @@
 ---
-visible: false
+visible: true
 title: "Kafka로 쿠폰 발급 비동기 처리하기: 접수와 발급을 분리한 이유"
 date: 2026-12-12 12:00:00
 tags:

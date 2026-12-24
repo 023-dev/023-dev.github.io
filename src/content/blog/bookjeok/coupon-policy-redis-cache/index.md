@@ -1,5 +1,5 @@
 ---
-visible: false
+visible: true
 title: "거절되는 요청이 DB를 때리고 있었다: 쿠폰 발급 정책 Redis 캐시"
 date: 2026-12-15 12:00:00
 tags:

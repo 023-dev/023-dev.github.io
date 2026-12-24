@@ -1,5 +1,5 @@
 ---
-visible: false
+visible: true
 title: "5,000장 쿠폰이 23,450개 발급됐다: 동시성 검증의 빈틈 찾기"
 date: 2026-12-13 12:08:38
 tags:

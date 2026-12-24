@@ -1,5 +1,5 @@
 ---
-visible: false
+visible: true
 title: "Redis는 매진, DB는 한 장 남음: 쿠폰 재고 읽기 전용 대사 만들기"
 date: 2026-12-20 12:00:00
 tags:

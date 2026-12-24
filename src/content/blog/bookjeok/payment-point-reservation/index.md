@@ -1,5 +1,5 @@
 ---
-visible: false
+visible: true
 title: "PG 타임아웃은 실패가 아니다: 결제 포인트 예약으로 '알 수 없음'을 다루기"
 date: 2026-12-12 11:00:00
 tags:

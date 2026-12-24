@@ -1,5 +1,5 @@
 ---
-visible: false
+visible: true
 title: "기다리지 않게 하자: 쿠폰 정책 캐시에 SWR 적용하기"
 date: 2026-12-17 12:00:00
 tags:

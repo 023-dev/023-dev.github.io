@@ -1,5 +1,5 @@
 ---
-visible: false
+visible: true
 title: "이미 써버린 리뷰 포인트, 어떻게 회수할까 — 미회수 원장과 FIFO 상계"
 date: 2026-12-12 10:00:00
 tags:

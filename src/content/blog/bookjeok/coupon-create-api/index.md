@@ -1,5 +1,5 @@
 ---
-visible: false
+visible: true
 title: "쿠폰 발급보다 먼저, 쿠폰을 만드는 API부터 설계하기"
 date: 2026-12-14 12:00:00
 tags:

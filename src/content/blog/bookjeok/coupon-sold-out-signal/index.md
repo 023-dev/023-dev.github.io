@@ -1,5 +1,5 @@
 ---
-visible: false
+visible: true
 title: "매진된 쿠폰은 빨리 거절하자: 매진 신호로 정책 조회 단축하기"
 date: 2026-12-18 12:00:00
 tags:
