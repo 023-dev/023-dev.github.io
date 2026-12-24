@@ -36,6 +36,34 @@ API는 발급 가능 여부를 판정하고 접수를 기록한 뒤 `202 Accepte
 그래서 세 가지를 하나의 Lua 스크립트 실행으로 묶었습니다.
 기록에 실패하면 재고와 예약을 함께 복구하도록 했습니다.
 
+실제 스크립트는 중복 예약·재고 확인 후 차감, 예약 등록, 마지막 재고일 때 `sold_out` 표시, `XADD`까지 수행하고, 중간 명령이 실패하면 수동으로 복구합니다. (`src/main/resources/lua/reserve-coupon-issue.lua`)
+
+```lua
+redis.call('DECR', KEYS[1])
+local reserved = redis.pcall('SADD', KEYS[3], ARGV[1])
+if type(reserved) == 'table' and reserved.err then
+    redis.call('INCR', KEYS[1])
+    return -2
+end
+local flagged
+if stock == 1 then
+    flagged = redis.pcall('SET', KEYS[2], '1', 'EX', ARGV[2], 'NX')
+end
+if not (flagged and flagged.err) then
+    local added = redis.pcall('XADD', KEYS[4], '*', 'payload', ARGV[3])
+    if type(added) == 'string' then
+        return 1
+    end
+end
+-- Redis Lua does not roll back writes if a later command fails.
+redis.call('INCR', KEYS[1])
+redis.call('SREM', KEYS[3], ARGV[1])
+if flagged and flagged.ok then
+    redis.call('DEL', KEYS[2])
+end
+return -2
+```
+
 워커는 발급 수량과 보유 쿠폰을 한 트랜잭션에서 저장하고, 커밋이 끝난 뒤에만 ACK합니다.
 커밋 후 ACK가 실패해 메시지가 재전달되면, 기존 발급 기록을 확인해 중복 반영을 막습니다.
 워커가 중단돼 미확인으로 남은 메시지는 1초 이상 유휴 상태일 때 `XAUTOCLAIM`으로 회수합니다.
@@ -54,6 +82,8 @@ Stream 기록 실패 시 재고 복구, 응답 유실 뒤 재요청, 워커 중�
 복구 뒤 각 발급이 DB에 한 번씩만 반영되는 것을 확인했습니다.
 
 ## 결과와 수치
+
+![동기 발급 vs Redis Streams 로컬 벤치마크](./streams-benchmark.png)
 
 같은 로컬 JAR로 쿠폰 1개·재고 5,000장, 초당 5,000건 × 30초 조건에서 동기 발급과 Streams(워커 4개)를 비교했습니다.
 
