@@ -30,7 +30,9 @@ ISBN이 비어 있거나 13자리 형식이 아니거나, 같은 ISBN이 여러 
 
 ## 접근 방법
 
-그래서 먼저 경계를 나누기로 했습니다.
+![내부 도서 ID와 ISBN-13 연동 경계](./isbn-boundary.png)
+
+먼저 경계를 나누기로 했습니다.
 
 일반 판매와 주문·리뷰·도서관 기록은 기존 도서·상품 ID를 그대로 유지합니다.
 ISBN은 AI 연동 경계에서만 쓰는 식별자로 두었습니다.
@@ -45,6 +47,26 @@ AI 응답으로 받은 ISBN은 백엔드에서 내부 도서 ID로 변환한 뒤
 기존 기록을 지키면서, 확실하지 않은 연결만 격리하는 쪽이 낫다고 생각했기 때문입니다.
 
 조회 성능을 위해 기존 ISBN 인덱스가 없는 환경에 인덱스를 추가하는 마이그레이션도 함께 넣었습니다.
+
+실제 검증 로직은 `Isbn13` 도메인 유틸리티에서 하이픈·공백을 제거하고, `978`/`979`로 시작하는 13자리 형식과 체크 디지트를 함께 확인합니다. (`bookjeok` 현재 구현 기준: `src/main/java/com/book/core/book/domain/Isbn13.java`)
+
+```java
+public static Optional<String> normalize(final String value) {
+    if (value == null) {
+        return Optional.empty();
+    }
+    final String isbn13 = value.replace("-", "").replace(" ", "");
+    if (!isbn13.matches("97[89][0-9]{10}")) {
+        return Optional.empty();
+    }
+    int sum = 0;
+    for (int index = 0; index < isbn13.length(); index++) {
+        final int digit = isbn13.charAt(index) - '0';
+        sum += (index % 2 == 0) ? digit : digit * 3;
+    }
+    return (sum % 10 == 0) ? Optional.of(isbn13) : Optional.empty();
+}
+```
 
 ## 구현
 
@@ -66,6 +88,8 @@ AI 응답으로 받은 ISBN은 백엔드에서 내부 도서 ID로 변환한 뒤
 쇼핑 챗봇도 같은 원칙을 적용했습니다.
 장바구니 전체를 ISBN으로 표현할 수 없으면, 일부만 아는 척하지 않고 해당 턴을 추천 전용으로 처리했습니다.
 일반 장바구니와 구매 경로는 기존 상품 ID를 그대로 사용합니다.
+
+![북적북적 AI 도서 추천 화면 (V3 최종 시연 캡처)](./ai-recommendation.png)
 
 ## 결과와 수치
 
