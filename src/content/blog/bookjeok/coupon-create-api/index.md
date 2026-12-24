@@ -25,6 +25,8 @@ series: "북적북적 개발기"
 
 ## 접근 방법
 
+![쿠폰 생성 API 계층과 입력 경계](./coupon-create-flow.png)
+
 경로는 사용자용 `/api/v1/coupons`와 분리해 `POST /admin-api/v1/coupons`로 뒀습니다.
 쿠폰 생성은 일반 사용자가 호출할 기능이 아니니, 경로만 봐도 관리용이라는 점이 드러나게 하고 싶었습니다.
 Swagger 문서에도 `/admin-api/**`를 포함해 프론트·운영 쪽에서 스펙을 확인할 수 있게 했습니다.
@@ -44,6 +46,22 @@ Swagger 문서에도 `/admin-api/**`를 포함해 프론트·운영 쪽에서 �
 - 할인 금액·최소 주문 금액: `@PositiveOrZero`와 `@Digits(integer = 36, fraction = 2)`로 음수와 과도한 소수 자릿수를 차단
 - 최대 사용 횟수·총수량: `@Positive`로 0 이하 차단
 - 시작·만료 시각: `@NotNull`
+
+`bookjeok` 현재 요청 레코드(`src/main/java/com/book/core/coupon/api/request/CreateCouponRequest.java`)에는 이후 추가된 정률 쿠폰 최대 할인 금액 검증까지 함께 담겨 있습니다.
+
+```java
+public record CreateCouponRequest(
+    @NotBlank @Size(max = 255) String name,
+    @NotNull CouponType type,
+    @NotNull @PositiveOrZero @Digits(integer = 36, fraction = 2) BigDecimal discount,
+    @NotNull @Positive Long maxUseCount,
+    @NotNull @PositiveOrZero @Digits(integer = 36, fraction = 2) BigDecimal minOrderAmount,
+    @Positive @Digits(integer = 36, fraction = 2) BigDecimal maxDiscountAmount,
+    @NotNull @Positive Integer totalQuantity,
+    @NotNull LocalDateTime startsAt,
+    @NotNull LocalDateTime expiredAt
+) {}
+```
 
 금액에 `BigDecimal`을 쓴 것도 같은 이유입니다.
 할인 금액은 부동소수점 오차가 허용되지 않는 값이라, 타입 단계에서부터 정확도를 지키는 편이 낫다고 판단했습니다.
