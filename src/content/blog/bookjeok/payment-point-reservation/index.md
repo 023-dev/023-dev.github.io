@@ -26,6 +26,8 @@ PG 쪽에서는 이미 승인이 끝났는데, 그 결과만 우리에게 도착
 
 ## 접근 방법
 
+![결제 포인트 예약과 '알 수 없음' 상태 전이](./payment-state-flow.png)
+
 그래서 포인트 사용을 차감 한 단계가 아니라 예약과 확정 두 단계로 나눴습니다.
 
 결제 시도를 만드는 시점에 사용할 포인트를 예약해 두고, 예약된 포인트는 다른 결제에 사용할 수 없게 막습니다.
@@ -56,11 +58,26 @@ PG 승인이 확인되면 예약을 확정해 실제 차감으로 바꿉니다.
 주문 취소나 만료를 처리할 때 미확정 결제(`HasUnconfirmedCheckout`)가 남아 있으면 `PG_PENDING` 상태로 막았습니다.
 결과가 확정되지 않은 결제를 취소로 덮어쓰지 않기 위해서입니다.
 
+실제 가드 코드는 주문 락 안에서 결제 상태와 최근 시도 여부를 확인합니다. (`bookjeok`: `src/main/java/com/book/core/payment/application/usecase/HasUnconfirmedCheckoutUseCase.java`)
+
+```java
+@Transactional(propagation = Propagation.MANDATORY, readOnly = true)
+public boolean execute(final Long orderId) {
+    final var payment = payments.findByOrderId(orderId);
+    if (payment.isEmpty() || payment.get().state() != PaymentState.READY || payment.get().paidAmount().signum() == 0) {
+        return false;
+    }
+    return attempts.findLatestByPaymentId(payment.get().id()).isEmpty();
+}
+```
+
 반대로 취소·만료가 확정되는 시점에는 활성 예약(`ReleaseActivePaymentReservation`)을 해제해 포인트가 묶인 채 남지 않게 했습니다.
 
 이 가드가 없으면 'PG에서는 승인됐는데 주문은 취소된' 상태가 만들어질 수 있습니다.
 취소가 결제를 이기는 것이 아니라, 결제 결과가 확정된 뒤에야 취소가 진행되도록 순서를 강제했습니다.
 [본인 확인: 실제 코드에서 PG_PENDING 응답을 받은 클라이언트가 어떻게 재시도·안내하는지 한 문장 추가하면 좋다.]
+
+![북적북적 결제 완료 화면 (V3 최종 시연 캡처)](./payment-complete.png)
 
 ## 결과와 한계
 
