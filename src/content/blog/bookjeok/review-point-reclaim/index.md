@@ -22,6 +22,8 @@ series: "북적북적 개발기"
 
 ## 접근 방법
 
+![리뷰 포인트 미회수 원장과 FIFO 상계 흐름](./point-recovery-flow.png)
+
 해결책은 결국 부족분을 잊지 않는 것이었습니다.
 
 리뷰 삭제 시 사용 가능한 잔액까지만 차감하고, 모자란 금액은 별도의 미회수 원장에 기록합니다.
@@ -38,6 +40,19 @@ series: "북적북적 개발기"
 리뷰 삭제 경로는 `ReviewService.deleteReview`에서 `deductPointUseCase.reclaim(userId, PointType.REVIEW, reviewId, pointAmount)`를 호출합니다.
 이 `REVIEW` 회수는 예약을 제외한 사용 가능 잔액까지만 차감하고, 부족분은 미회수 원장에 저장합니다.
 상계 금액 역시 예약을 제외한 사용 가능 잔액을 넘지 않도록 제한했습니다.
+
+미회수 원장 도메인 객체는 남은 금액과 상계 요청 금액 중 작은 값만 차감하도록 불변식을 직접 지킵니다. (`bookjeok`: `src/main/java/com/book/core/point/domain/PointRecovery.java`)
+
+```java
+public BigDecimal settle(final BigDecimal amount) {
+    if (amount == null || amount.signum() < 0) {
+        throw new IllegalArgumentException("상계할 포인트는 0 이상이어야 합니다.");
+    }
+    final BigDecimal applied = remainingAmount.min(amount);
+    remainingAmount = remainingAmount.subtract(applied);
+    return applied;
+}
+```
 
 결제 예약이 해제될 때는 `ReleasePaymentPointsUseCase`가 풀린 포인트로 미회수를 상계합니다.
 이때 잔액과 미회수 원장을 잠금 조회해, 동시에 들어온 요청이 같은 금액을 중복으로 회수하거나 상계하지 않도록 했습니다.
