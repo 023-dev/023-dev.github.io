@@ -43,6 +43,15 @@ series: "북적북적 개발기"
 Redis Lua 스크립트에서 마지막 재고를 차감할 때 `coupon:{id}:sold_out` 키를 함께 생성했습니다.
 Redis 매진 키의 기본 TTL은 24시간이고, Caffeine 로컬 캐시는 조회 결과를 기본 1초간 쿠폰 최대 1,000개까지 보관합니다.
 
+설정값은 `SoldOutProperties` 레코드로 검증해 관리합니다. (`bookjeok`: `src/main/java/com/book/core/coupon/infrastructure/cache/SoldOutProperties.java`)
+
+```java
+@Validated
+@ConfigurationProperties(prefix = "coupon.sold-out")
+public record SoldOutProperties(@Positive int ttlSeconds, @PositiveOrZero long fastPathTtlMs) {
+}
+```
+
 발급 서비스는 시작 지점에서 이 매진 신호를 먼저 확인합니다.
 신호가 확인되면 정책 조회, 쿠폰 발급 트랜잭션, 중복 검사, 재고 차감 Lua를 모두 생략하고 `400/E4003`으로 응답합니다.
 신호가 없으면 기존 발급 흐름으로 그대로 진행합니다.
@@ -55,6 +64,8 @@ Redis 재고를 설정하고 매진 키를 같은 Lua 실행에서 삭제하며,
 이후 main에 반영하는 PR에서는 인위 지연과 실험용 계측 코드를 제거하고, Redis 키와 발급 응답으로 동작을 검증하는 형태로 정리했습니다.
 
 ## 결과와 수치
+
+![정책 조회 우선 vs 매진 신호 우선 비교](./soldout-benchmark.png)
 
 이미 매진된 쿠폰에 초당 500회, 30초 동안 요청을 보낸 캡처에서는 완료 요청 15,001건이 모두 매진 응답 `400/E4003`이었습니다.
 예상 밖 응답은 0건이었습니다.
