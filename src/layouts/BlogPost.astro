@@ -1,5 +1,4 @@
 ---
-import { Image } from "astro:assets";
 import type { CollectionEntry } from "astro:content";
 import type { MarkdownHeading } from "astro";
 import BaseLayout from "./BaseLayout.astro";
@@ -32,7 +31,6 @@ const {
 const hasTableOfContents = headings?.some((heading) => heading.depth <= 3) ?? false;
 const slug = Astro.url.pathname.replace(/^\/blog\/|\/$/g, "");
 const ogImage = `/og/${slug}.png`;
-const shouldShowHero = slug !== "etc/good-team";
 const resolvedDescription = metaDescription ?? description;
 const siteBase = Astro.site ?? Astro.url;
 const pageUrl = new URL(`/blog/${slug}/`, siteBase).toString();
@@ -117,10 +115,8 @@ const breadcrumbJsonLd = {
 		<header class="article-header">
 			<div class="article-header__top">
 				<a href="/" class="article-back">← All posts</a>
-				<p class="article-kicker">{tags?.[0] ?? "Blog"}</p>
 			</div>
 			<h1 class="article-title" data-pagefind-meta="title">{title}</h1>
-			{description && <p class="article-summary">{description}</p>}
 
 			<div style="display: none">
 				{heroImage && (
@@ -138,31 +134,8 @@ const breadcrumbJsonLd = {
 				{readingTime && <><span class="article-meta__dot" aria-hidden="true" /><span>{readingTime}</span></>}
 				<span class="article-meta__dot" aria-hidden="true" />
 				<span><span id="view-count" aria-live="polite">0</span> views</span>
-				{tags && tags.length > 0 && (
-					<>
-						<span class="article-meta__dot" aria-hidden="true" />
-						<ul class="article-tags" aria-label="태그">
-							{tags.map((tag) => (
-								<li>
-									<a href={`/tags/${tag.toLowerCase()}/`} class="article-tag">#{tag}</a>
-								</li>
-							))}
-						</ul>
-					</>
-				)}
 			</div>
 		</header>
-
-		{
-			shouldShowHero &&
-				(heroImage ? (
-					<Image src={heroImage} alt="" class="article-hero" />
-				) : (
-					<div class="article-hero article-hero--placeholder" aria-hidden="true">
-						<span>023 DEV / NOTE</span>
-					</div>
-				))
-		}
 
 		{
 			hasTableOfContents && (

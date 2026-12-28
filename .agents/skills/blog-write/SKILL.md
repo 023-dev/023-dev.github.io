@@ -10,15 +10,36 @@ description: Use when drafting, structuring, or rewriting technical blog posts i
 ## 시작 전 확인
 
 1. [references/lessons.md](references/lessons.md)를 읽어 누적된 사용자 피드백과 문체 규칙을 확인한다.
-2. `docs/blog-guide/content.md`, `docs/blog-guide/writing-principles.md`, `docs/blog-guide/media.md`를 읽어 글 구조·라이팅 원칙·미디어 기준을 확인한다.
+2. `docs/blog-guide/content.md`, `docs/blog-guide/writing-principles.md`, `docs/blog-guide/media.md`를 읽어 글 구조·라이팅 원칙(`Incorrect`/`Correct` 예시)·미디어 기준을 확인한다.
 3. `src/content/config.ts`에서 최신 frontmatter 스키마를 확인한다.
 4. 같은 카테고리 또는 같은 `series`의 최근 글 1편을 읽어 톤과 구성을 맞춘다.
 
-## 파일 및 Frontmatter 규칙
+## 4단계 작성 워크플로
 
-- 경로: `src/content/blog/<category>/<slug>/index.md` (컴포넌트가 필요할 때만 `.mdx`)
-- 이미지는 글과 같은 폴더에 두고 상대 경로로 참조한다 (예: `heroImage: "./thumbnail.png"`, `![설명](diagram.png)`).
-- 필수 frontmatter:
+### 1단계: 필요한 정보 먼저 확인하기
+
+초안을 바로 쓰지 않고 아래 정보가 충분한지 확인한다. 사용자 요청이나 소스 자료에 빠진 핵심 항목이 있으면 먼저 짧게 질문한다.
+
+| 항목 | 확인 질문 | 예시 |
+| --- | --- | --- |
+| **주제 / 프로젝트** | 어떤 기능·장애·기술을 다루는가? | 북적 장바구니 동시성, Redis Pub/Sub 알림 |
+| **글의 목적** | 독자가 이 글을 읽고 무엇을 얻어야 하는가? | 분산 환경 중복 생성 방지 패턴 이해 |
+| **대상 독자** | 누가 읽는가? | 백엔드 주니어~미들 개발자, 채용 담당자 |
+| **디테일 수준** | 개념 요약인가, 코드·실측 포함 딥다이브인가? | 프로덕션 코드와 전후 수치 포함 딥다이브 |
+| **소스 자료** | 참고할 코드, PR, 로그, 벤치마크가 있는가? | 로컬 코드베이스, 테스트 결과, 기존 메모 |
+
+### 2단계: 글 구조 결정 및 `(required)` 섹션 규칙
+
+`docs/blog-guide/content.md`의 유형(엔지니어링 딥다이브 vs 짧은 구현기)에 맞춰 목차를 정한다.
+
+- **`(required)` 섹션** (도입 문제·맥락, 핵심 해결/코드, 실측 결과·결론): 소스 자료가 부족해도 반드시 초안에 포함한다. 확인되지 않은 수치·환경은 추측하지 않고 `[실측값 필요]` 또는 `[확인 필요]`로 표시한다.
+- **선택 섹션** (대안 비교, 부가 배경, 후속 과제 등): 소스 자료에 근거가 없으면 빈 섹션을 남기거나 추측으로 채우지 말고 초안에서 제외한다.
+
+### 3단계: 원칙 기반 초안 작성
+
+- **파일 경로**: `src/content/blog/<category>/<slug>/index.md` (Astro/React 컴포넌트가 필요할 때만 `.mdx`)
+- **이미지·미디어**: 글과 같은 폴더의 상대 경로 이미지(`heroImage: "./thumbnail.png"`)를 사용하되, 아키텍처·모듈 경계·Good/Bad 비교·수치 그래프는 `.agents/skills/blog-visual/SKILL.md`에 따라 라이트/다크 대응 UI(인라인 SVG/HTML)로 제작한다.
+- **필수 frontmatter**:
   ```yaml
   ---
   visible: true
@@ -31,16 +52,10 @@ description: Use when drafting, structuring, or rewriting technical blog posts i
   ---
   ```
 - 아직 초안 단계이거나 발행 전이면 `visible: false`로 시작한다.
+- **근거 없는 수치 금지**: 벤치마크, TPS, p95, 에러율, PR 번호, 파일 경로는 확인한 값만 쓴다.
+- **문체 일관성**: 한 글 안에서 어미(`~합니다` 경어체 vs `~한다` 평서체)를 섞지 않는다. 개발기·트러블슈팅은 경어체를 기본으로 하고, `docs/blog-guide/writing-principles.md`의 8가지 원칙(`Incorrect`/`Correct` 예시)을 따른다.
 
-## 글 구성 및 작성 원칙
-
-1. **문제와 맥락을 먼저 제시한다**: 어떤 환경(CPU, 메모리, 데이터 규모, 버전)에서 어떤 문제가 발생했는지 수치로 시작한다.
-2. **단계적 전개**: 문제 상황 → 가설 → 시도와 코드/설정 → 실측 결과 → 트레이드오프 및 결론 순으로 전개한다.
-3. **근거 없는 수치 금지**: 벤치마크, TPS, p95, 에러율, PR 번호, 파일 경로는 사용자가 제공했거나 실제 확인한 값만 쓴다. 없는 수치는 `[실측값 필요]`로 표시한다.
-4. **코드와 시각화**: 핵심 변경 코드만 발췌하고, 복잡한 아키텍처나 전후 비교는 표나 다이어그램/이미지로 보완한다.
-5. **문체 일관성**: 한 글 안에서 어미(`~합니다` 경어체 vs `~한다` 평서체)를 섞지 않는다. 개발기·트러블슈팅은 경어체를 기본으로 하고, 사용자가 다른 톤을 지정하면 따른다.
-
-## 작성 후 검증
+### 4단계: 자체 점검 및 검증
 
 1. `npm run verify`를 실행해 frontmatter와 이미지 경로 누락이 없는지 확인한다.
 2. 사용자가 발행 전 점검을 원하면 `blog-review` 스킬을 이어서 실행한다.
