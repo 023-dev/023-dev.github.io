@@ -3,8 +3,6 @@ import BaseHead from "../components/BaseHead.astro";
 import Header from "../components/react/Header.jsx";
 import Footer from "../components/Footer.astro";
 import VisitorMonitor from "../components/react/VisitorMonitor.jsx";
-import BlogSidebar from "../components/BlogSidebar.astro";
-import { getCollection } from "astro:content";
 
 import { ClientRouter } from 'astro:transitions';
 
@@ -39,11 +37,6 @@ const {
 	jsonLd,
 	wide = false,
 } = Astro.props;
-const posts = (await getCollection("blog"))
-	.filter((post) => post.data.visible !== false)
-	.sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf());
-const tags = [...new Set(posts.flatMap((post) => post.data.tags ?? []))].sort();
-const recentPosts = posts.map((post) => ({ slug: post.slug, title: post.data.title }));
 ---
 
 <!doctype html>
@@ -69,7 +62,6 @@ const recentPosts = posts.map((post) => ({ slug: post.slug, title: post.data.tit
 	<body>
 		<Header client:load />
 		<div class="site-body">
-			<BlogSidebar tags={tags} recentPosts={recentPosts} />
 			<main class={`site-main ${wide ? "" : "site-main--compact"}`}>
 				<slot />
 			</main>

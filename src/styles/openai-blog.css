@@ -121,7 +121,7 @@ body {
 
 .site-body {
     display: grid;
-    grid-template-columns: 252px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     min-height: calc(100vh - 64px);
 }
 
@@ -1230,7 +1230,7 @@ body {
 }
 
 .site-body {
-    grid-template-columns: 240px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     min-height: calc(100vh - 64px);
 }
 
@@ -1695,7 +1695,7 @@ body {
 
 @media (max-width: 1000px) {
     .site-body {
-        grid-template-columns: 220px minmax(0, 1fr);
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .site-main {

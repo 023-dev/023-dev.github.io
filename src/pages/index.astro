@@ -42,16 +42,9 @@ const homeJsonLd = {
 };
 ---
 
-<BaseLayout title="023 DEV · Tech Blog" {description} canonical="/" jsonLd={homeJsonLd} wide={true}>
+<BaseLayout title="023 tech · Tech Blog" {description} canonical="/" jsonLd={homeJsonLd} wide={true}>
 	<section class="blog-archive">
-		<p class="page-kicker">BLOG / ALL POSTS</p>
-		<div class="archive-header">
-			<div>
-				<h1 class="page-title">All posts</h1>
-				<p class="page-lede">023 DEV에 공개된 모든 글입니다.</p>
-			</div>
-			<p class="archive-count">{posts.length} posts</p>
-		</div>
+		<h1 class="sr-only">023 tech 블로그 글 목록</h1>
 
 		<nav class="archive-toolbar" aria-label="주제 필터">
 			<a href="/" class="topic-chip is-active" aria-current="page">All posts</a>
