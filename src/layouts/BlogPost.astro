@@ -27,8 +27,10 @@ const shouldShowHero = slug !== "etc/good-team";
 		<div class="article-layout">
 			<div class="article-main">
 		<header class="article-header">
-			<a href="/" class="article-back">← All posts</a>
-			<p class="article-kicker">Blog / {tags?.[0] ?? "Note"} / Article</p>
+			<div class="article-header__top">
+				<a href="/" class="article-back">← All posts</a>
+				<p class="article-kicker">{tags?.[0] ?? "Blog"}</p>
+			</div>
 			<h1 class="article-title" data-pagefind-meta="title">{title}</h1>
 			{description && <p class="article-summary">{description}</p>}
 
@@ -45,10 +47,21 @@ const shouldShowHero = slug !== "etc/good-team";
 
 			<div class="article-meta">
 				<FormattedDate date={date} />
-				{readingTime && <><span>/</span><span>{readingTime}</span></>}
-				<span>/</span>
-				<span id="view-count" aria-live="polite">0</span>
-				<span>views</span>
+				{readingTime && <><span class="article-meta__dot" aria-hidden="true" /><span>{readingTime}</span></>}
+				<span class="article-meta__dot" aria-hidden="true" />
+				<span><span id="view-count" aria-live="polite">0</span> views</span>
+				{tags && tags.length > 0 && (
+					<>
+						<span class="article-meta__dot" aria-hidden="true" />
+						<ul class="article-tags" aria-label="태그">
+							{tags.map((tag) => (
+								<li>
+									<a href={`/tags/${tag.toLowerCase()}`} class="article-tag">#{tag}</a>
+								</li>
+							))}
+						</ul>
+					</>
+				)}
 			</div>
 		</header>
 
