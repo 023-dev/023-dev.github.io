@@ -169,25 +169,25 @@ DELETE FROM cart_add_requests WHERE cart_id = ? AND created_at < ?
 
     <!-- Good case: With Idempotency-Key -->
     <rect x="16" y="148" width="728" height="122" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
-    <rect x="32" y="162" width="176" height="24" rx="12" fill="var(--bv-good)" />
-    <text x="120" y="178" text-anchor="middle" fill="#ffffff" font-size="11.5" font-weight="600">Do · MySQL Idempotency-Key</text>
-    <text x="220" y="178" fill="var(--bv-good-ink)" font-size="12.5" font-weight="500">담기와 동일 트랜잭션에 키 저장 → 재전송은 즉시 200 반환</text>
+    <rect x="32" y="162" width="176" height="24" rx="12" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+    <text x="120" y="178" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11.5" font-weight="600">Do · MySQL Idempotency-Key</text>
+    <text x="220" y="178" fill="var(--bv-muted)" font-size="12.5" font-weight="500">담기와 동일 트랜잭션에 키 저장 → 재전송은 즉시 200 반환</text>
 
     <rect x="32" y="200" width="190" height="52" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
     <text x="127" y="221" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">응답 끊김 (4회) + 재클릭 (1회)</text>
     <text x="127" y="239" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">총 5회 같은 키로 중복 도착</text>
 
-    <line x1="228" y1="226" x2="278" y2="226" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+    <line x1="228" y1="226" x2="278" y2="226" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
 
-    <rect x="284" y="200" width="212" height="52" rx="10" fill="var(--bv-node)" stroke="var(--bv-good-border)" />
-    <text x="390" y="221" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="600">cart_add_requests 키 선확인</text>
+    <rect x="284" y="200" width="212" height="52" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="390" y="221" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">cart_add_requests 키 선확인</text>
     <text x="390" y="239" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">중복 요청은 쓰기 없이 200 반환</text>
 
-    <line x1="502" y1="226" x2="552" y2="226" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+    <line x1="502" y1="226" x2="552" y2="226" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
 
     <rect x="558" y="200" width="170" height="52" rx="10" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
     <text x="643" y="221" text-anchor="middle" fill="var(--bv-good-ink)" font-size="13" font-weight="700">DB 수량 1 → 2</text>
-    <text x="643" y="239" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5">정확히 +1만 반영</text>
+    <text x="643" y="239" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11.5">정확히 +1만 반영</text>
   </svg>
   <div class="bv-banner bv-banner--good">만료 키 정리도 범위 DELETE 대신 PK(ID) 단위 삭제로 전환해 InnoDB 갭 락 차단</div>
 </figure>

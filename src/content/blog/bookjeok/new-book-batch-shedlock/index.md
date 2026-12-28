@@ -126,26 +126,26 @@ ShedLock으로 교체하면서 연결 끊김 위험은 사라졌지만, **ShedLo
 
     <!-- After: Good case -->
     <rect x="16" y="152" width="728" height="190" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
-    <rect x="32" y="168" width="184" height="24" rx="12" fill="var(--bv-good)" />
-    <text x="124" y="184" text-anchor="middle" fill="#ffffff" font-size="11.5" font-weight="600">After · 10분 만료 + 5분 자동 연장</text>
-    <text x="228" y="184" fill="var(--bv-good-ink)" font-size="12.5" font-weight="500">연장 중단 후 만료 → 30분 재시도로 다른 서버가 이어받기</text>
+    <rect x="32" y="168" width="184" height="24" rx="12" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+    <text x="124" y="184" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11.5" font-weight="600">After · 10분 만료 + 5분 자동 연장</text>
+    <text x="228" y="184" fill="var(--bv-muted)" font-size="12.5" font-weight="500">연장 중단 후 만료 → 30분 재시도로 다른 서버가 이어받기</text>
 
     <!-- Row 1: Server 1 -->
-    <rect x="32" y="206" width="180" height="52" rx="10" fill="var(--bv-node)" stroke="var(--bv-good-border)" />
+    <rect x="32" y="206" width="180" height="52" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
     <text x="122" y="228" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">Server 1 · 정상 실행</text>
-    <text x="122" y="246" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11.5">5분마다 lock_until 자동 연장</text>
+    <text x="122" y="246" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">5분마다 lock_until 자동 연장</text>
 
-    <line x1="218" y1="232" x2="262" y2="232" stroke="var(--bv-bad)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+    <line x1="218" y1="232" x2="262" y2="232" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
 
     <rect x="268" y="206" width="180" height="52" rx="10" fill="var(--bv-node)" stroke="var(--bv-bad-border)" />
     <text x="358" y="228" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="600">kill -9 · 연장 스레드 중단</text>
     <text x="358" y="246" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">최대 10분 뒤 락 자동 만료</text>
 
-    <line x1="454" y1="232" x2="498" y2="232" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+    <line x1="454" y1="232" x2="498" y2="232" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
 
     <rect x="504" y="206" width="222" height="52" rx="10" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
     <text x="615" y="228" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="600">Server 2 · 다음 30분 주기 진입</text>
-    <text x="615" y="246" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5">완료 기록 없음 확인 → 이어받아 완주</text>
+    <text x="615" y="246" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11.5">완료 기록 없음 확인 → 이어받아 완주</text>
 
     <!-- Bottom status line inside After -->
     <rect x="32" y="274" width="694" height="50" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />

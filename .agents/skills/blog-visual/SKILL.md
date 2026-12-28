@@ -19,9 +19,10 @@ description: Use when creating Grok News-style UI diagrams, architecture maps, G
    - 모든 배경·보더·텍스트·화살표·배너는 `var(--bv-*)`를 사용한다.
    - Light 모드: 웜 서피스 `#F5F3F1`, 그룹 `#FAF9F7`, 노드 `#FFFFFF`, 차트 블루 `#1A87FF`.
    - Dark 모드: 딥 서피스 `#181715`, 그룹 `#201E1D`, 노드 `#272524`, 차트 블루 `#3B9EFF`.
-3. **의미 색상 고정**:
-   - **Good / Do / Allowed**: Toss `Do` 그린 (`var(--bv-good)` `#00AE75`, 텍스트 `var(--bv-good-ink)`, 틴트 `var(--bv-good-tint)`).
-   - **Bad / Don't / Blocked**: Grok 레드 (`var(--bv-bad)` 다크 `#FF827E` / 라이트 `#D94440`, 배너 틴트 `var(--bv-bad-tint)` 다크 `#442D2B`, 보더 `var(--bv-bad-border)` 다크 `#593534`).
+3. **의미 색상 고정 (초록색 금지, Grok News 3축 팔레트)**:
+   - **기본 노드·일반 연결선(Allowed/중립 흐름)**: 무채색 화이트 노드(`var(--bv-node)`), 저대비 보더(`var(--bv-border)`), 회색 점선(`var(--bv-muted)`)을 기본으로 써서 화면을 차분하게 유지한다.
+   - **Good / Do / After / 핵심 강조**: 초록색을 쓰지 않고 **Grok Blue** (`var(--bv-good)` Light `#1A87FF` / Dark `#3B9EFF`, 텍스트 `var(--bv-good-ink)`, 틴트 `var(--bv-good-tint)` Light `#EDF4FF` / Dark `#15253A`, 보더 `var(--bv-good-border)`)로 핵심 노드 1~2곳과 최종 결과만 강조한다.
+   - **Bad / Don't / Blocked**: 절제된 **Grok Red** (`var(--bv-bad)` Light `#D94440` / Dark `#FF827E`, 틴트 `var(--bv-bad-tint)` Light `#FDF3F3` / Dark `#442D2B`, 보더 `var(--bv-bad-border)` Light `#F2C6C5` / Dark `#593534`).
 4. **시각 문법 (Grok News 스타일)**:
    - 둥근 중첩 카드(`rx="12"`~`"16"`), 얇은 `1px` 저대비 보더(`var(--bv-border)`).
    - 관계·제약 화살표는 점선(`stroke-dasharray="2 6" stroke-linecap="round"`)과 짧은 상태 라벨(`Allowed: A → B`, `Blocked: B → A`)을 함께 쓴다.

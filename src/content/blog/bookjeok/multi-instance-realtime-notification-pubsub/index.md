@@ -76,36 +76,36 @@ SSE 이벤트에는 제목이나 본문 전체를 싣지 않고 **`notificationI
     <rect x="38" y="52" width="142" height="50" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
     <text x="109" y="74" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">CreateNotification</text>
     <text x="109" y="92" text-anchor="middle" fill="var(--bv-muted)" font-size="11">DB 저장 + 이벤트 발행</text>
-    <rect x="196" y="52" width="142" height="50" rx="10" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
-    <text x="267" y="74" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12" font-weight="600">AFTER_COMMIT</text>
-    <text x="267" y="92" text-anchor="middle" fill="var(--bv-ink)" font-size="11">커밋 확정 후에만 발행</text>
+    <rect x="196" y="52" width="142" height="50" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="267" y="74" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">AFTER_COMMIT</text>
+    <text x="267" y="92" text-anchor="middle" fill="var(--bv-muted)" font-size="11">커밋 확정 후에만 발행</text>
 
     <!-- Arrow Instance 2 -> Redis -->
-    <line x1="362" y1="77" x2="418" y2="77" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
-    <text x="390" y="66" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11" font-weight="600">publish</text>
+    <line x1="362" y1="77" x2="418" y2="77" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+    <text x="390" y="66" text-anchor="middle" fill="var(--bv-muted)" font-size="11" font-weight="600">publish</text>
 
-    <!-- Top Right: Redis Pub/Sub -->
-    <rect x="424" y="14" width="316" height="104" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
-    <text x="442" y="38" fill="var(--bv-muted)" font-size="12" font-weight="600">Redis Pub/Sub Channel</text>
-    <rect x="442" y="52" width="280" height="50" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="582" y="74" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">book:notification:created</text>
+    <!-- Top Right: Redis Pub/Sub (Primary Highlight) -->
+    <rect x="424" y="14" width="316" height="104" rx="14" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+    <text x="442" y="38" fill="var(--bv-good-ink)" font-size="12" font-weight="600">Redis Pub/Sub Channel</text>
+    <rect x="442" y="52" width="280" height="50" rx="10" fill="var(--bv-node)" stroke="var(--bv-good-border)" />
+    <text x="582" y="74" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="600">book:notification:created</text>
     <text x="582" y="92" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">payload: userId:notificationId (본문 미포함)</text>
 
     <!-- Fan-out arrows -->
-    <line x1="510" y1="124" x2="210" y2="180" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
-    <line x1="650" y1="124" x2="570" y2="180" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+    <line x1="510" y1="124" x2="210" y2="180" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+    <line x1="650" y1="124" x2="570" y2="180" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
     <rect x="272" y="139" width="216" height="24" rx="12" fill="var(--bv-surface)" />
-    <text x="380" y="155" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12" font-weight="600">Allowed · 전체 인스턴스 fan-out 구독</text>
+    <text x="380" y="155" text-anchor="middle" fill="var(--bv-muted)" font-size="12" font-weight="600">Allowed · 전체 인스턴스 fan-out 구독</text>
 
     <!-- Bottom Left: Instance 1 (User A SSE) -->
-    <rect x="20" y="186" width="346" height="114" rx="14" fill="var(--bv-group)" stroke="var(--bv-good-border)" />
-    <text x="38" y="210" fill="var(--bv-good-ink)" font-size="12" font-weight="600">Instance 1 (User A SSE 연결 보유)</text>
+    <rect x="20" y="186" width="346" height="114" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+    <text x="38" y="210" fill="var(--bv-muted)" font-size="12" font-weight="600">Instance 1 (User A SSE 연결 보유)</text>
     <rect x="38" y="224" width="146" height="58" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
     <text x="111" y="248" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">RedisSubscriber</text>
     <text x="111" y="266" text-anchor="middle" fill="var(--bv-muted)" font-size="11">로컬 SseEmitter 조회</text>
     <rect x="200" y="224" width="148" height="58" rx="10" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
     <text x="274" y="248" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12" font-weight="600">User A SSE 전달</text>
-    <text x="274" y="266" text-anchor="middle" fill="var(--bv-ink)" font-size="11">notificationId → 목록 조회</text>
+    <text x="274" y="266" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11">notificationId → 목록 조회</text>
 
     <!-- Bottom Right: Reconnect / Sync Recovery -->
     <rect x="394" y="186" width="346" height="114" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
@@ -113,9 +113,9 @@ SSE 이벤트에는 제목이나 본문 전체를 싣지 않고 **`notificationI
     <rect x="412" y="224" width="146" height="58" rx="10" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
     <text x="485" y="248" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12" font-weight="600">구독 단절 구간</text>
     <text x="485" y="266" text-anchor="middle" fill="var(--bv-muted)" font-size="11">5초 간격 자동 재시도</text>
-    <rect x="574" y="224" width="148" height="58" rx="10" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
-    <text x="648" y="248" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12" font-weight="600">sync_required 전송</text>
-    <text x="648" y="266" text-anchor="middle" fill="var(--bv-ink)" font-size="11">클라이언트 목록 재조회</text>
+    <rect x="574" y="224" width="148" height="58" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="648" y="248" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">sync_required 전송</text>
+    <text x="648" y="266" text-anchor="middle" fill="var(--bv-muted)" font-size="11">클라이언트 목록 재조회</text>
 
     <!-- Bottom Guard Banner -->
     <rect x="20" y="314" width="720" height="38" rx="10" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />

@@ -18,17 +18,17 @@
   --bv-accent-fill-top: rgba(26, 135, 255, 0.22);
   --bv-accent-fill-bottom: rgba(26, 135, 255, 0.01);
 
-  /* Semantic: Good / Do (Toss Do green) */
-  --bv-good: #00ae75;
-  --bv-good-ink: #008a5c;
-  --bv-good-tint: rgba(0, 174, 117, 0.1);
-  --bv-good-border: rgba(0, 174, 117, 0.3);
+  /* Semantic: Good / Do / Highlight (Grok Blue) */
+  --bv-good: #1a87ff;
+  --bv-good-ink: #1668e3;
+  --bv-good-tint: #edf4ff;
+  --bv-good-border: #a6cbff;
 
-  /* Semantic: Bad / Blocked (Grok red) */
+  /* Semantic: Bad / Blocked (Grok Red) */
   --bv-bad: #d94440;
   --bv-bad-ink: #c83733;
-  --bv-bad-tint: rgba(217, 68, 64, 0.08);
-  --bv-bad-border: rgba(217, 68, 64, 0.26);
+  --bv-bad-tint: #fdf3f3;
+  --bv-bad-border: #f2c6c5;
 }
 
 :root[data-theme="dark"] {
@@ -46,11 +46,11 @@
   --bv-accent-fill-top: rgba(59, 158, 255, 0.26);
   --bv-accent-fill-bottom: rgba(59, 158, 255, 0.02);
 
-  /* Semantic: Good / Do */
-  --bv-good: #00ae75;
-  --bv-good-ink: #19c98d;
-  --bv-good-tint: #133329;
-  --bv-good-border: #1e5242;
+  /* Semantic: Good / Do / Highlight (Grok Blue dark) */
+  --bv-good: #3b9eff;
+  --bv-good-ink: #6cb6ff;
+  --bv-good-tint: #15253a;
+  --bv-good-border: #254670;
 
   /* Semantic: Bad / Blocked (exact Grok dark red) */
   --bv-bad: #ff827e;

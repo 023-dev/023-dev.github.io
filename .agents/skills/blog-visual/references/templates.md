@@ -38,10 +38,10 @@
     <rect x="610" y="94" width="96" height="38" rx="9" fill="var(--bv-node)" stroke="var(--bv-border)" />
     <text x="658" y="118" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="500">Public API</text>
 
-    <!-- Allowed vertical arrow (Good green) -->
-    <line x1="190" y1="172" x2="190" y2="200" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round" />
-    <text x="190" y="218" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="600">Allowed: feature/ → core/</text>
-    <line x1="190" y1="228" x2="190" y2="252" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round" />
+    <!-- Allowed vertical arrow (Neutral muted) -->
+    <line x1="190" y1="172" x2="190" y2="200" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round" />
+    <text x="190" y="218" text-anchor="middle" fill="var(--bv-muted)" font-size="12.5" font-weight="500">Allowed: feature/ → core/</text>
+    <line x1="190" y1="228" x2="190" y2="252" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round" />
 
     <!-- Blocked vertical arrow (Bad red) -->
     <line x1="570" y1="172" x2="570" y2="200" stroke="var(--bv-bad)" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round" />

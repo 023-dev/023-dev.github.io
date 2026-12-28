@@ -97,15 +97,15 @@ private List<ProductListItem> findByPopularity(
   </div>
   <svg class="bv-svg" viewBox="0 0 760 278" role="img" aria-label="261만 행 인기순 상품 목록 조회에서 첫 페이지는 11,366ms에서 143.94ms로, 커서 다음 페이지는 11,881ms에서 140.43ms로, 출간일 범위는 7,295ms에서 129.07ms로 단축된 막대 비교 차트">
     <!-- Legend -->
-    <rect x="520" y="8" width="12" height="12" rx="3" fill="var(--bv-bad)" />
+    <rect x="520" y="8" width="12" height="12" rx="3" fill="var(--bv-muted)" opacity="0.4" />
     <text x="538" y="18" fill="var(--bv-muted)" font-size="12">Before (전체 조인·filesort)</text>
     <rect x="520" y="28" width="12" height="12" rx="3" fill="var(--bv-good)" />
     <text x="538" y="38" fill="var(--bv-muted)" font-size="12">After (스냅샷 2단계 조회)</text>
 
     <!-- Row 1: 첫 페이지 -->
     <text x="20" y="76" fill="var(--bv-ink)" font-size="13" font-weight="600">첫 페이지</text>
-    <rect x="140" y="58" width="460" height="22" rx="6" fill="var(--bv-bad)" opacity="0.88" />
-    <text x="610" y="74" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="600">11,366.03 ms</text>
+    <rect x="140" y="58" width="460" height="22" rx="6" fill="var(--bv-muted)" opacity="0.32" />
+    <text x="610" y="74" fill="var(--bv-muted)" font-size="12.5" font-weight="600">11,366.03 ms</text>
     <rect x="140" y="86" width="10" height="22" rx="4" fill="var(--bv-good)" />
     <text x="160" y="102" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">143.94 ms (-98.7% · 약 79배 단축)</text>
 
@@ -114,8 +114,8 @@ private List<ProductListItem> findByPopularity(
 
     <!-- Row 2: 커서 다음 페이지 -->
     <text x="20" y="156" fill="var(--bv-ink)" font-size="13" font-weight="600">커서 다음 페이지</text>
-    <rect x="140" y="138" width="480" height="22" rx="6" fill="var(--bv-bad)" opacity="0.88" />
-    <text x="630" y="154" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="600">11,881.29 ms</text>
+    <rect x="140" y="138" width="480" height="22" rx="6" fill="var(--bv-muted)" opacity="0.32" />
+    <text x="630" y="154" fill="var(--bv-muted)" font-size="12.5" font-weight="600">11,881.29 ms</text>
     <rect x="140" y="166" width="10" height="22" rx="4" fill="var(--bv-good)" />
     <text x="160" y="182" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">140.43 ms (-98.8% · 약 85배 단축)</text>
 
@@ -124,8 +124,8 @@ private List<ProductListItem> findByPopularity(
 
     <!-- Row 3: 출간일 범위 -->
     <text x="20" y="236" fill="var(--bv-ink)" font-size="13" font-weight="600">출간일 범위</text>
-    <rect x="140" y="218" width="295" height="22" rx="6" fill="var(--bv-bad)" opacity="0.88" />
-    <text x="445" y="234" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="600">7,295.59 ms</text>
+    <rect x="140" y="218" width="295" height="22" rx="6" fill="var(--bv-muted)" opacity="0.32" />
+    <text x="445" y="234" fill="var(--bv-muted)" font-size="12.5" font-weight="600">7,295.59 ms</text>
     <rect x="140" y="246" width="10" height="22" rx="4" fill="var(--bv-good)" />
     <text x="160" y="262" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">129.07 ms (-98.2% · 약 57배 단축)</text>
   </svg>

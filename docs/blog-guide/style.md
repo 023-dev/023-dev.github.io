@@ -53,6 +53,13 @@
 }
 ```
 
+### 다이어그램·차트 시맨틱 색상 (`src/styles/blog-visual.css`)
+
+- 초록색을 사용하지 않고 **무채색 화이트 노드 기본 + Grok Blue 핵심 강조 + 절제된 Red 차단** 3축으로 통일한다.
+- **기본/중립 흐름**: 화이트 노드(`--bv-node`), 저대비 보더(`--bv-border`), 회색 점선(`--bv-muted`).
+- **핵심 강조 (Good / Do / After / Primary)**: Grok Blue (`--bv-good: #1a87ff` / 다크 `#3b9eff`, 틴트 `#edf4ff` / 다크 `#15253a`, 보더 `#a6cbff` / 다크 `#254670`).
+- **차단·오류 (Bad / Don't / Blocked)**: 절제된 Red (`--bv-bad: #d94440` / 다크 `#ff827e`, 틴트 `#fdf3f3` / 다크 `#442d2b`, 보더 `#f2c6c5` / 다크 `#593534`).
+
 ## 2. 타이포그래피
 
 Grok News는 가변 산세리프(`xVf`, weight `525`, 타이트한 자간)와 `GeistMono`를 사용한다. 한국어·영문 혼용 기술 블로그에서는 `Pretendard Variable` + `Inter` 조합으로 동일한 시각 밀도를 재현한다.
