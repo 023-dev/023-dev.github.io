@@ -469,6 +469,10 @@ body {
     padding: 24px 0;
 }
 
+.post-list .post-card__link.post-card__link--no-media {
+    grid-template-columns: minmax(0, 1fr);
+}
+
 .post-list .post-card__media {
     height: 150px;
 }
@@ -1804,6 +1808,10 @@ body {
         grid-template-columns: 112px minmax(0, 1fr);
         gap: 16px;
         padding: 18px 0;
+    }
+
+    .post-list .post-card__link.post-card__link--no-media {
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .post-list .post-card__media {

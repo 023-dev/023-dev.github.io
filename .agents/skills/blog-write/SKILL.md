@@ -10,8 +10,9 @@ description: Use when drafting, structuring, or rewriting technical blog posts i
 ## 시작 전 확인
 
 1. [references/lessons.md](references/lessons.md)를 읽어 누적된 사용자 피드백과 문체 규칙을 확인한다.
-2. `src/content/config.ts`에서 최신 frontmatter 스키마를 확인한다.
-3. 같은 카테고리 또는 같은 `series`의 최근 글 1편을 읽어 톤과 구성을 맞춘다.
+2. `docs/blog-guide/content.md`, `docs/blog-guide/writing-principles.md`, `docs/blog-guide/media.md`를 읽어 글 구조·라이팅 원칙·미디어 기준을 확인한다.
+3. `src/content/config.ts`에서 최신 frontmatter 스키마를 확인한다.
+4. 같은 카테고리 또는 같은 `series`의 최근 글 1편을 읽어 톤과 구성을 맞춘다.
 
 ## 파일 및 Frontmatter 규칙
 

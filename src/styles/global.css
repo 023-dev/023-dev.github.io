@@ -25,6 +25,7 @@
 
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
+@import "./blog-visual.css";
 
 @theme {
     --font-heading: "Pretendard", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;

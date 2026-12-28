@@ -2,6 +2,7 @@
 visible: true
 title: "멀티 인스턴스 SSE 실시간 알림 누락 막기: DB 커밋 후 발행, Redis Pub/Sub, 재구독 동기화 설계기"
 description: "단일 서버 SSE 전달이 멀티 인스턴스 환경에서 알림을 누락하는 문제를 @TransactionalEventListener(AFTER_COMMIT) + Redis Pub/Sub fan-out과 재구독 시 목록 재조회(sync_required) 신호로 해결한 기록입니다."
+heroImage: "./thumbnail.png"
 date: 2026-12-02 08:58:02
 tags:
   - 북적북적

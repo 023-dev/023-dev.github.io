@@ -1,0 +1,28 @@
+---
+interface Props {
+  title?: string;
+  subtitle?: string;
+  caption?: string;
+  variant?: "card" | "plain";
+  class?: string;
+}
+
+const {
+  title,
+  subtitle,
+  caption,
+  variant = "card",
+  class: className = "",
+} = Astro.props;
+---
+
+<figure class:list={["bv-figure", variant === "plain" && "bv-figure--plain", className]}>
+  {(title || subtitle) && (
+    <div class="bv-header">
+      {title && <p class="bv-title">{title}</p>}
+      {subtitle && <p class="bv-subtitle">{subtitle}</p>}
+    </div>
+  )}
+  <slot />
+  {caption && <figcaption class="bv-caption">{caption}</figcaption>}
+</figure>

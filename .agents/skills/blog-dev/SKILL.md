@@ -10,7 +10,8 @@ description: Use when building or modifying features, layouts, components, style
 ## 시작 전 확인
 
 1. [references/lessons.md](references/lessons.md)를 읽어 누적된 개발·디자인 피드백을 확인한다.
-2. 변경 범위에 해당하는 핵심 파일을 먼저 읽는다.
+2. `docs/blog-guide/style.md`와 `docs/blog-guide/media.md`를 읽어 컬러 토큰·타이포그래피·레이아웃·미디어 규격을 확인한다.
+3. 변경 범위에 해당하는 핵심 파일을 먼저 읽는다.
    - 메타/공통 스타일: `src/components/BaseHead.astro`, `src/styles/global.css`, `src/styles/openai-blog.css`
    - 레이아웃: `src/layouts/BaseLayout.astro`, `src/layouts/BlogPost.astro`
    - 콘텐츠 스키마: `src/content/config.ts`

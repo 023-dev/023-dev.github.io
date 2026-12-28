@@ -2,6 +2,7 @@
 visible: true
 title: "결제한 책이 남고, 한 번 눌렀는데 3개 담기는 장바구니: 낙관적 락 재시도와 Idempotency-Key 설계기"
 description: "장바구니의 두 가지 정합성 문제—결제 후처리 차감 시 @Version 충돌 잔류와 네트워크 불안정으로 인한 중복 담기—를 새 트랜잭션 3회 즉시 재시도와 MySQL Idempotency-Key(ID 단위 만료 삭제)로 해결한 기록입니다."
+heroImage: "./thumbnail.png"
 date: 2026-12-09 13:05:49
 tags:
   - 북적북적

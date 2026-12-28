@@ -10,7 +10,8 @@ description: Use when reviewing a blog post draft or published article for techn
 ## 시작 전 확인
 
 1. [references/lessons.md](references/lessons.md)와 [blog-write lessons](../../blog-write/references/lessons.md)를 읽는다.
-2. 검토 대상 글과 같은 폴더의 이미지 목록을 확인한다.
+2. `docs/blog-guide/content.md`, `docs/blog-guide/writing-principles.md`, `docs/blog-guide/media.md`의 구조·라이팅 원칙·미디어 기준을 확인한다.
+3. 검토 대상 글과 같은 폴더의 이미지 목록을 확인한다.
 
 ## 검토 기준
 

@@ -8,6 +8,7 @@
 - **프레임워크**: Astro 5 (`@astrojs/mdx`, `@astrojs/react`, `@astrojs/sitemap`, `@astrojs/rss`, Tailwind CSS v4, Pagefind)
 - **공개 주소**: `https://023-dev.github.io` (`astro.config.mjs`)
 - **콘텐츠 경로**: `src/content/blog/<category>/<slug>/index.md` (또는 `.mdx`)
+- **블로그 스타일·콘텐츠 기준 문서**: `docs/blog-guide/` (`README.md`, `content.md`, `writing-principles.md`, `media.md`, `style.md`)를 콘텐츠·문체·미디어·UI 디자인의 기준으로 참조한다.
 - **Frontmatter 스키마** (`src/content/config.ts`):
   - `title` (필수, string)
   - `date` (필수, date)
@@ -25,6 +26,7 @@
 | 작업 유형 | 사용할 스킬 |
 | --- | --- |
 | 새 글 작성, 초안 다듬기, 시리즈 글 구성 | `.agents/skills/blog-write/SKILL.md` |
+| 다이어그램, 아키텍처 도식, 차트, Good/Bad 비교 UI 제작 | `.agents/skills/blog-visual/SKILL.md` |
 | 글 검토, 기술 정확성·가독성 비평 | `.agents/skills/blog-review/SKILL.md` |
 | 레이아웃, 컴포넌트, 스타일, OG, 검색 등 기능 개발 | `.agents/skills/blog-dev/SKILL.md` |
 | SEO 감사 및 메타·구조화 데이터 점검 | `.agents/skills/seo/SKILL.md` |

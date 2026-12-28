@@ -13,7 +13,10 @@ const excerpt = post.data.description ?? getPostExcerpt(post.body);
 ---
 
 <li class="post-card">
-	<a href={`/blog/${post.slug}/`} class="post-card__link">
+	<a
+		href={`/blog/${post.slug}/`}
+		class:list={["post-card__link", !post.data.heroImage && "post-card__link--no-media"]}
+	>
 		{
 			post.data.heroImage && (
 				<div class="post-card__media">

@@ -1,0 +1,193 @@
+/* ==========================================================================
+   Blog Visual System (Grok News Light/Dark + Toss Do/Don't Semantic Tokens)
+   Used by inline SVG diagrams, charts, and UI comparison cards in .md/.mdx
+   ========================================================================== */
+
+:root {
+  --bv-surface: #f5f3f1;
+  --bv-group: #faf9f7;
+  --bv-node: #ffffff;
+  --bv-ink: #0a0a0a;
+  --bv-muted: #777875;
+  --bv-border: rgba(10, 10, 10, 0.1);
+  --bv-border-strong: rgba(10, 10, 10, 0.18);
+  --bv-grid: rgba(10, 10, 10, 0.06);
+
+  /* Chart data accent */
+  --bv-accent: #1a87ff;
+  --bv-accent-fill-top: rgba(26, 135, 255, 0.22);
+  --bv-accent-fill-bottom: rgba(26, 135, 255, 0.01);
+
+  /* Semantic: Good / Do (Toss Do green) */
+  --bv-good: #00ae75;
+  --bv-good-ink: #008a5c;
+  --bv-good-tint: rgba(0, 174, 117, 0.1);
+  --bv-good-border: rgba(0, 174, 117, 0.3);
+
+  /* Semantic: Bad / Blocked (Grok red) */
+  --bv-bad: #d94440;
+  --bv-bad-ink: #c83733;
+  --bv-bad-tint: rgba(217, 68, 64, 0.08);
+  --bv-bad-border: rgba(217, 68, 64, 0.26);
+}
+
+:root[data-theme="dark"] {
+  --bv-surface: #181715;
+  --bv-group: #201e1d;
+  --bv-node: #272524;
+  --bv-ink: #f5f5f3;
+  --bv-muted: #9a9895;
+  --bv-border: rgba(255, 255, 255, 0.09);
+  --bv-border-strong: rgba(255, 255, 255, 0.16);
+  --bv-grid: rgba(255, 255, 255, 0.07);
+
+  /* Chart data accent */
+  --bv-accent: #3b9eff;
+  --bv-accent-fill-top: rgba(59, 158, 255, 0.26);
+  --bv-accent-fill-bottom: rgba(59, 158, 255, 0.02);
+
+  /* Semantic: Good / Do */
+  --bv-good: #00ae75;
+  --bv-good-ink: #19c98d;
+  --bv-good-tint: #133329;
+  --bv-good-border: #1e5242;
+
+  /* Semantic: Bad / Blocked (exact Grok dark red) */
+  --bv-bad: #ff827e;
+  --bv-bad-ink: #ff827e;
+  --bv-bad-tint: #442d2b;
+  --bv-bad-border: #593534;
+}
+
+.bv-figure {
+  margin: 2rem auto;
+  padding: 1.75rem;
+  border-radius: 16px;
+  background: var(--bv-surface);
+  border: 1px solid var(--bv-border);
+  color: var(--bv-ink);
+  font-family: var(--font-sans, "Pretendard", system-ui, sans-serif);
+  overflow-x: auto;
+}
+
+.bv-figure--plain {
+  background: transparent;
+  border-color: transparent;
+  padding: 0.5rem 0;
+}
+
+.bv-header {
+  margin-bottom: 1.25rem;
+}
+
+.bv-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--bv-ink);
+}
+
+.bv-subtitle {
+  margin: 0.25rem 0 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--bv-muted);
+}
+
+.bv-caption {
+  margin-top: 0.875rem;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--bv-muted);
+  text-align: center;
+}
+
+.bv-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+/* HTML/CSS diagram & comparison helpers */
+.bv-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+@media (max-width: 640px) {
+  .bv-figure {
+    padding: 1.125rem;
+    border-radius: 12px;
+  }
+
+  .bv-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.bv-card {
+  padding: 1.125rem 1.25rem;
+  border-radius: 12px;
+  background: var(--bv-group);
+  border: 1px solid var(--bv-border);
+}
+
+.bv-card--good {
+  background: var(--bv-good-tint);
+  border-color: var(--bv-good-border);
+}
+
+.bv-card--bad {
+  background: var(--bv-bad-tint);
+  border-color: var(--bv-bad-border);
+}
+
+.bv-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+}
+
+.bv-badge--good {
+  background: var(--bv-good);
+  color: #ffffff;
+}
+
+.bv-badge--bad {
+  background: var(--bv-bad-tint);
+  border: 1px solid var(--bv-bad-border);
+  color: var(--bv-bad-ink);
+}
+
+.bv-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: 10px;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.bv-banner--good {
+  background: var(--bv-good-tint);
+  border: 1px solid var(--bv-good-border);
+  color: var(--bv-good-ink);
+}
+
+.bv-banner--bad {
+  background: var(--bv-bad-tint);
+  border: 1px solid var(--bv-bad-border);
+  color: var(--bv-bad-ink);
+}

@@ -2,6 +2,7 @@
 visible: true
 title: "장시간 배치에서 Named Lock을 ShedLock으로 교체하고 서버 강제 종료 이어받기까지"
 description: "수 시간 걸리는 신간 도서 등록 배치에서 MySQL Named Lock의 커넥션 점유·조용한 락 해제 위험을 ShedLock(MySQL lease)으로 해결하고, KeepAliveLockProvider와 완료 기록 테이블로 kill -9 장애 시 같은 날 다른 서버가 이어받도록 개선한 기록입니다."
+heroImage: "./thumbnail.png"
 date: 2026-12-24 08:33:06
 tags:
   - 북적북적
