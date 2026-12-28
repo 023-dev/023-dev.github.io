@@ -2,6 +2,7 @@
 import { type CollectionEntry, getCollection } from "astro:content";
 import BlogPost from "../../layouts/BlogPost.astro";
 import { getReadingTime } from "../../utils/readingTime";
+import { getPostExcerpt } from "../../utils/postExcerpt";
 
 export async function getStaticPaths() {
 	const posts = (await getCollection("blog")).filter(
@@ -37,10 +38,19 @@ type Props = {
 
 const { post, previousPost, nextPost } = Astro.props;
 const { Content, headings } = await post.render();
+const metaDescription = post.data.description || getPostExcerpt(post.body, 155);
+const plainWordCount = post.body
+	.replace(/```[\s\S]*?```/g, " ")
+	.replace(/[#>*_`~|\[\]()-]/g, " ")
+	.trim()
+	.split(/\s+/)
+	.filter(Boolean).length;
 ---
 
 <BlogPost
 	{...post.data}
+	metaDescription={metaDescription}
+	wordCount={plainWordCount}
 	headings={headings}
 	previousPost={previousPost}
 	nextPost={nextPost}

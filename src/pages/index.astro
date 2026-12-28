@@ -8,10 +8,41 @@ const posts = (await getCollection("blog"))
 	.sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf());
 const allTags = [...new Set(posts.flatMap((post) => post.data.tags ?? []))].sort();
 const description =
-	"Java, Spring, backend, and the small decisions behind reliable software.";
+	"Java, Spring, 백엔드 아키텍처와 안정적인 소프트웨어를 만드는 기술 기록 — 023 DEV.";
+const siteUrl = new URL("/", Astro.site ?? Astro.url).toString();
+
+const homeJsonLd = {
+	"@context": "https://schema.org",
+	"@graph": [
+		{
+			"@type": "WebSite",
+			"@id": `${siteUrl}#website`,
+			url: siteUrl,
+			name: "023 DEV",
+			description,
+			inLanguage: "ko-KR",
+		},
+		{
+			"@type": "Person",
+			"@id": `${siteUrl}#author`,
+			name: "023 DEV",
+			url: "https://github.com/023-dev",
+			sameAs: ["https://github.com/023-dev"],
+		},
+		{
+			"@type": "Blog",
+			"@id": `${siteUrl}#blog`,
+			url: siteUrl,
+			name: "023 DEV · Tech Blog",
+			description,
+			inLanguage: "ko-KR",
+			author: { "@id": `${siteUrl}#author` },
+		},
+	],
+};
 ---
 
-<BaseLayout title="023 DEV · Tech Blog" {description} wide={true}>
+<BaseLayout title="023 DEV · Tech Blog" {description} canonical="/" jsonLd={homeJsonLd} wide={true}>
 	<section class="blog-archive">
 		<p class="page-kicker">BLOG / ALL POSTS</p>
 		<div class="archive-header">
@@ -25,7 +56,7 @@ const description =
 		<nav class="archive-toolbar" aria-label="주제 필터">
 			<a href="/" class="topic-chip is-active" aria-current="page">All posts</a>
 			{allTags.map((tag) => (
-				<a href={`/tags/${tag.toLowerCase()}`} class="topic-chip">{tag}</a>
+				<a href={`/tags/${tag.toLowerCase()}/`} class="topic-chip">{tag}</a>
 			))}
 		</nav>
 

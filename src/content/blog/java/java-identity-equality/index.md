@@ -5,7 +5,7 @@ date: 2024-12-19 00:00:00
 tags: ["Engineering", "Backend"]
 ---
 
-# 동일성와 동등성
+## 동일성와 동등성
 자바에서는 두 객체가 같은지 비교하는 두 가지 방법이 있다.
 - 동일성(Identity): `==` 연산자를 사용하여 두 객체의 주소값을 비교해서 동일한 객체를 참조하는지 확인
 - 동등성(Equality): `equals()` 메서드를 사용하여 두 객체의 내용이 같은지 확인
@@ -31,7 +31,7 @@ public class Main {
 
 ![In Java, Compare Identity & Equality](https://raw.githubusercontent.com/023-dev/023-dev.github.io/refs/heads/main/_posts/_images/java-identity-equality/java-identity-equality_1.png){: width="500" }
 
-## equals() 메서드
+### equals() 메서드
 `equals()` 메서드는 두 객체의 내용이 같은지 비교하는 메서드이다.
 `Object` 클래스에서는 `equals()` 메서드가 두 객체의 주소값을 비교하기 때문에 `==` 연산자와 같은 결과를 반환한다.
 내부 구현은 다음과 같다.
@@ -77,7 +77,7 @@ public class Member {
 `equals()` 메서드를 오버라이딩하여 회원번호를 비교하도록 구현하였기 때문에 `member1`과 `member2`는 회원번호가 같기 때문에 `true`를 반환한다.
 반면 이것을 동일성 관점에서 보면 `member1`과 `member2`는 서로 다른 객체를 참조하고 있기 때문에 `false`를 반환해야 한다.
 
-## 정확한 동등성 비교를 위한 equals() 메서드 구현
+### 정확한 동등성 비교를 위한 equals() 메서드 구현
 앞서 살펴본 `equals()` 메서드는 회원번호를 비교하는 것으로 간단한 예제를 보여주었다.
 하지만 실제 프로젝트에서 `equals()` 메서드를 오버라이딩하여 정확한 동등성 비교를 위해서는 다음과 같은 사항을 고려해야 한다.
 - 반사성(Reflexivity): 객체는 자기 자신과 동등해야한다. 즉, `x.equals(x)`는 항상 `true`를 반환해야 한다.
@@ -89,7 +89,7 @@ public class Member {
 참고로 동일성 비교가 항상 필요한 것은 아니다.
 동등성 비교가 필요한 경우에만 `equals()` 메서드를 오버라이딩하여 구현하면 된다.
 
-## hashCode() 메서드
+### hashCode() 메서드
 해시코드는 객체의 주소값을 기반으로 생성되는 정수값으로 `hashCode()` 메서드는 객체의 해시코드를 반환하는 메서드이다.
 `hashCode()` 메서드는 보통 `equals()` 메서드와 함께 사용되는데, `equals()` 메서드로 두 객체의 내용이 같은지 비교한 후에 `hashCode()` 메서드로 두 객체가 같은 객체인지 해시코드를 비교한다.
 

@@ -10,7 +10,7 @@ tags: ["Engineering", "Backend"]
 
 이 글에서는 자바 이것들을 어떻게 처리하는 알아본다.
 
-# 프로그래밍의 오류 종류
+## 프로그래밍의 오류 종류
 
 <hr>
 
@@ -21,28 +21,28 @@ tags: ["Engineering", "Backend"]
 - 컴파일 에러(Compile-time Error): 코드가 컴파일될 때 발생하는 오류로, 주로 문법 오류나 잘못된 타입 사용 등이 원인이다.
 - 런타임 에러(Runtime Error): 프로그램이 실행되는 도중 발생하는 오류로, 주로 NullPointerException이나 ArrayIndexOutOfBoundsException과 같은 예외가 이에 해당한다.
 
-## 논리적 에러
+### 논리적 에러
 
 논리적 에러(Logical Error)는 흔히 버그로 알려져 있으며, 프로그램이 정상적으로 실행되고 있는 것처럼 보여도 예상한 결과가 나오지 않음으로써 문제를 일으킬 수 있다.
 이러한 오류는 사용자가 의도한 작업이 제대로 수행되지 않게 하여 서비스 이용에 지장이 될 수 있다.
 
 논리적 오류는 프로그램 입장에서는 아무런 문제 없이 실행되기 때문에 에러 메시지를 출력하지 않는다. 따라서 개발자가 직접 프로그램의 전반적인 로직과 알고리즘을 검토해야 한다.
 
-## 컴파일 에러
+### 컴파일 에러
 
 컴파일 에러(Compilation Error)는 프로그램을 컴파일하는 과정에서 발생하는 오류로, 대표적인 원인으로는 문법 오류(syntax error)가 있다.
 
 컴파일에러는 IDE(Integrated Development Environment)에서 일정 주기로 소스를 자동으로 컴파일하여 오류를 미리 표시함으로써 즉시 알려주는 경우가 많아, 비교적 해결하기 쉬운 오류다.
 컴파일에 성공하지 않으면 프로그램이 생성되지 않아 실행 자체가 불가능하므로, 개발자는 컴파일러가 표시하는 오류를 수정하여 해결하면 된다.
 
-## 런타임 에러
+### 런타임 에러
 
 런타임 에러(Runtime Error)는 컴파일 과정에서 문제없이 통과해 프로그램이 실행되더라도 실행 중에 발생하는 오류로, 프로그램이 비정상적으로 종료되거나 예상치 못한 결과를 초래할 수 있으며, 메모리 부족같은 외부요인으로 인해 발생하기도 한다.
 
 이것이 이 글에서 중점으로 생각해보는 내용이다. 이러한 런타임 에러는 주로 설계 미숙에서 기인하며, 발생 시 역추적하여 원인을 파악해야 한다.
 이를 방지하기 위해서는 다양한 예외 상황을 미리 고려하고 대비해야 한다.
 
-## 오류와 예외
+### 오류와 예외
 자바에서는 **실행 시(Runtime) 발생할 수 있는 문제를 에러(Error)와 예외(Exception)로 구분**한다.
 
 ![Error Exception](https://raw.githubusercontent.com/023-dev/023-dev.github.io/refs/heads/main/_posts/_images/java-exception-error/java-exception-error_1.png)
@@ -54,11 +54,11 @@ tags: ["Engineering", "Backend"]
 그래서 예외는 에러와 달리 발생하더라도 대비 코드를 작성해, 예상치 못한 상황에서도 프로그램이 비정상적으로 종료 혹은 동작이 수행되지 않도록 방지할 수 있다.
 이러한 예외에 대한 대비 코드가 예외 처리 문법인 `try-catch`다.
 
-# 자바의 예외 클래스
+## 자바의 예외 클래스
 
 <hr>
 
-## 예외 클래스의 계층구조
+### 예외 클래스의 계층구조
 
 자바는 프로그램 실행 중 예외가 발생하면 해당 예외에 맞는 객체를 생성하고, 예외처리 코드에서 이 객체를 이용해 오류를 파악하고 해결할 수 있게 도와준다.
 자바에서는 오류를 `Error`와 `Exception`라는 클래스로 계층적으로 구조를 나누어 관리한다.
@@ -74,7 +74,7 @@ tags: ["Engineering", "Backend"]
 
 ![Exception Hierarchy](https://raw.githubusercontent.com/023-dev/023-dev.github.io/refs/heads/main/_posts/_images/java-exception-error/java-exception-error_3.png)
 
-### 컴파일 타임 예외 클래스
+#### 컴파일 타임 예외 클래스
 
 `Checked Exception`은 프로그램 외부 요인으로 인해 발생하는 예외로, 컴파일러가 예외처리를 강제한다.
 
@@ -83,7 +83,7 @@ tags: ["Engineering", "Backend"]
 - `IOException`: 입출력 작업 중 문제가 발생할 때 발생한다.
 - `SQLException`: 데이터베이스 접근 오류 발생 시 발생한다.
 
-### 런타임 예외 클래스
+#### 런타임 예외 클래스
 
 반면, `RuntimeException`은 개발자의 실수로 인해 발생하는 예외로, 주로 코드의 논리적 오류에서 비롯된다.
 예외처리를 강제하지 않는다.
@@ -95,7 +95,7 @@ tags: ["Engineering", "Backend"]
 - `ArrayIndexOutOfBoundsException`: 배열의 범위를 넘어선 인덱스를 참조할 때 발생한다.
 - `NumberFormatException`: 정수가 아닌 문자열을 정수로 변환할 때 발생한다.
 
-# Checked Exception과 Unchecked Exception
+## Checked Exception과 Unchecked Exception
 
 <hr>
 
@@ -104,7 +104,7 @@ tags: ["Engineering", "Backend"]
 
 ![Exception Hierarchy](https://raw.githubusercontent.com/023-dev/023-dev.github.io/refs/heads/main/_posts/_images/java-exception-error/java-exception-error_4.png)
 
-## 코드에서 명시적 예외 처리 유무
+### 코드에서 명시적 예외 처리 유무
 
 Checked Exception와 Unchecked Exception의 차이점은 명시적 예외 처리의 의무 여부이다.
 `Checked Exception`은 컴파일 단계에서 체크하기 때문에 예외처리를 하지 않았다면 컴파일이 진행되지 않는다.
@@ -146,7 +146,7 @@ public class Main {
 위 코드는 `NullPointerException`을 발생시키지만, `Unchecked Exception`이기 때문에 `try-catch`로 감싸지 않아도 컴파일 시 오류가 발생하지 않는다.
 프로그램은 예외가 발생해도 오류 로그만 쌓일 뿐, 프로그램 전체가 즉각 종료되는 상황을 초래하지 않는다.
 
-## Checked Exception를 Unchecked Exception로 변환하기
+### Checked Exception를 Unchecked Exception로 변환하기
 
 `Checked Exception`은 반드시 `try-catch`로 감싸거나 `throws`로 처리해야 하지만, 모든 코드에서 예외 처리를 강제하는 것은 번거롭고 가독성을 해칠 수 있다.
 이때 `Chained Exception` 기법을 사용해 `Checked Exception`을 `Unchecked Exception`으로 변환하면, 예외 처리를 선택적으로 할 수 있다.

@@ -9,7 +9,13 @@ const posts = (await getCollection("blog"))
 const allTags = [...new Set(posts.flatMap((post) => post.data.tags ?? []))].sort();
 ---
 
-<BaseLayout title="All posts" wide={true}>
+<BaseLayout
+	title="All posts · 023 DEV"
+	description="023 DEV에 공개된 모든 기술 글 목록입니다."
+	canonical="/"
+	noindex={true}
+	wide={true}
+>
 	<section class="blog-archive">
 		<p class="page-kicker">BLOG / ALL POSTS</p>
 		<div class="archive-header">
@@ -21,9 +27,9 @@ const allTags = [...new Set(posts.flatMap((post) => post.data.tags ?? []))].sort
 		</div>
 
 		<nav class="archive-toolbar" aria-label="주제 필터">
-			<a href="/blog" class="topic-chip is-active" aria-current="page">All posts</a>
+			<a href="/" class="topic-chip is-active" aria-current="page">All posts</a>
 			{allTags.map((tag) => (
-				<a href={`/tags/${tag.toLowerCase()}`} class="topic-chip">{tag}</a>
+				<a href={`/tags/${tag.toLowerCase()}/`} class="topic-chip">{tag}</a>
 			))}
 		</nav>
 

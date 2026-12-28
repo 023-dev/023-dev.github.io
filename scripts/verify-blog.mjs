@@ -165,14 +165,31 @@ if (checkDist) {
 	} else {
 		const rssPath = path.join(DIST_DIR, "rss.xml");
 		const rssContent = fs.existsSync(rssPath) ? fs.readFileSync(rssPath, "utf8") : "";
+		const llmsPath = path.join(DIST_DIR, "llms.txt");
+		const llmsContent = fs.existsSync(llmsPath) ? fs.readFileSync(llmsPath, "utf8") : "";
+		const sitemapFiles = fs
+			.readdirSync(DIST_DIR)
+			.filter((name) => /^sitemap.*\.xml$/i.test(name))
+			.map((name) => fs.readFileSync(path.join(DIST_DIR, name), "utf8"))
+			.join("\n");
 
 		for (const { slug, relPath } of hiddenSlugs) {
 			const builtHtml = path.join(DIST_DIR, "blog", ...slug.split("/"), "index.html");
 			if (fs.existsSync(builtHtml)) {
 				errors.push(`dist 노출 위반: visible: false 글이 빌드되었습니다 (${relPath} -> dist/blog/${slug}/index.html)`);
 			}
-			if (rssContent && rssContent.includes(`/blog/${slug}`)) {
+			const builtOg = path.join(DIST_DIR, "og", `${slug}.png`);
+			if (fs.existsSync(builtOg)) {
+				errors.push(`OG 노출 위반: visible: false 글의 OG 이미지가 빌드되었습니다 (${relPath} -> dist/og/${slug}.png)`);
+			}
+			if (rssContent && rssContent.includes(`/blog/${slug}/`)) {
 				errors.push(`RSS 노출 위반: visible: false 글이 rss.xml에 포함되었습니다 (${relPath})`);
+			}
+			if (llmsContent && llmsContent.includes(`/blog/${slug}/`)) {
+				errors.push(`llms.txt 노출 위반: visible: false 글이 llms.txt에 포함되었습니다 (${relPath})`);
+			}
+			if (sitemapFiles && sitemapFiles.includes(`/blog/${slug}/`)) {
+				errors.push(`sitemap 노출 위반: visible: false 글이 sitemap에 포함되었습니다 (${relPath})`);
 			}
 		}
 	}

@@ -8,21 +8,109 @@ import Comments from "../components/Comments.astro";
 import TableOfContents from "../components/TableOfContents.astro";
 
 type Props = CollectionEntry<"blog">["data"] & {
+	metaDescription?: string;
+	wordCount?: number;
 	headings?: MarkdownHeading[];
 	previousPost?: { href: string; title: string };
 	nextPost?: { href: string; title: string };
 	readingTime?: string;
 };
 
-const { title, description, date, headings, previousPost, nextPost, readingTime, heroImage, tags } =
-	Astro.props;
+const {
+	title,
+	description,
+	metaDescription,
+	wordCount,
+	date,
+	headings,
+	previousPost,
+	nextPost,
+	readingTime,
+	heroImage,
+	tags,
+} = Astro.props;
 const hasTableOfContents = headings?.some((heading) => heading.depth <= 3) ?? false;
 const slug = Astro.url.pathname.replace(/^\/blog\/|\/$/g, "");
 const ogImage = `/og/${slug}.png`;
 const shouldShowHero = slug !== "etc/good-team";
+const resolvedDescription = metaDescription ?? description;
+const siteBase = Astro.site ?? Astro.url;
+const pageUrl = new URL(`/blog/${slug}/`, siteBase).toString();
+const ogImageUrl = new URL(ogImage, siteBase).toString();
+const primaryTag = tags?.[0];
+
+const authorEntity = {
+	"@type": "Person",
+	"@id": `${new URL("/", siteBase).toString()}#author`,
+	name: "023 DEV",
+	url: "https://github.com/023-dev",
+	sameAs: ["https://github.com/023-dev"],
+};
+
+const blogPostingJsonLd = {
+	"@context": "https://schema.org",
+	"@type": "BlogPosting",
+	"@id": `${pageUrl}#article`,
+	headline: title,
+	description: resolvedDescription,
+	datePublished: date.toISOString(),
+	inLanguage: "ko-KR",
+	url: pageUrl,
+	mainEntityOfPage: {
+		"@type": "WebPage",
+		"@id": pageUrl,
+	},
+	image: [ogImageUrl],
+	author: authorEntity,
+	publisher: authorEntity,
+	...(tags && tags.length > 0 ? { keywords: tags.join(", "), articleSection: primaryTag } : {}),
+	...(wordCount ? { wordCount } : {}),
+};
+
+const breadcrumbItems = [
+	{
+		"@type": "ListItem",
+		position: 1,
+		name: "Home",
+		item: new URL("/", siteBase).toString(),
+	},
+	...(primaryTag
+		? [
+				{
+					"@type": "ListItem",
+					position: 2,
+					name: primaryTag,
+					item: new URL(`/tags/${primaryTag.toLowerCase()}/`, siteBase).toString(),
+				},
+			]
+		: []),
+	{
+		"@type": "ListItem",
+		position: primaryTag ? 3 : 2,
+		name: title,
+		item: pageUrl,
+	},
+];
+
+const breadcrumbJsonLd = {
+	"@context": "https://schema.org",
+	"@type": "BreadcrumbList",
+	itemListElement: breadcrumbItems,
+};
 ---
 
-<BaseLayout title={title} description={description} wide={true} image={ogImage}>
+<BaseLayout
+	title={`${title} · 023 DEV`}
+	description={resolvedDescription}
+	wide={true}
+	image={ogImage}
+	imageAlt={title}
+	canonical={`/blog/${slug}/`}
+	ogType="article"
+	publishedTime={date}
+	tags={tags}
+	jsonLd={[blogPostingJsonLd, breadcrumbJsonLd]}
+>
 	<article class:list={["article-page", slug === "etc/good-team" && "article-page--good-team"]}>
 		<div class="article-layout">
 			<div class="article-main">
@@ -56,7 +144,7 @@ const shouldShowHero = slug !== "etc/good-team";
 						<ul class="article-tags" aria-label="태그">
 							{tags.map((tag) => (
 								<li>
-									<a href={`/tags/${tag.toLowerCase()}`} class="article-tag">#{tag}</a>
+									<a href={`/tags/${tag.toLowerCase()}/`} class="article-tag">#{tag}</a>
 								</li>
 							))}
 						</ul>

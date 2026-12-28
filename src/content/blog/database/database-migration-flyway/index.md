@@ -185,19 +185,19 @@ spring:
 
 1. IntelliJ에서 연결한 데이터베이스 소스에서 target할 데이터베이스를 선택한다.
 
-   ![](img_2.png)
+   ![IntelliJ 데이터베이스 컨텍스트 메뉴에서 Flyway 마이그레이션 선택 화면](img_2.png)
 
 2. 오른쪽 마우스와 같이 더보기 이벤트 키를 누르면 사진처럼 뜹니다. `Flyway 마이그레이션` 를 클릭한다.
 
-   ![](img_3.png)
+   ![Flyway 마이그레이션 소스와 타깃 스키마 설정 화면](img_3.png)
 
 3. 소스는 현재 프로젝트 코드 모델로 설정하고, 타깃은 실제 데이터베이스의 스키마를 선택한 다음 확인을 클릭한다.
 
-   ![](img_4.png)
+   ![Flyway 마이그레이션 파일 경로 및 이름 지정 화면](img_4.png)
 
 4. 경로를 `resources/db/migration` 으로 하고, 적절한 파일 이름을 작성한 다음 저장을 한다.
 
-   ![](img_5.png)
+   ![resources/db/migration 경로에 생성된 마이그레이션 파일 확인 화면](img_5.png)
 
 5. 그럼 `src/main/resources/db/migration` 에서 파일을 확인할 수 있다.
 

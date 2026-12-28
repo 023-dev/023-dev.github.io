@@ -182,13 +182,13 @@ for(int i = 0; i < 10000; i++) {
 
 정리하자면, 문자열 연산 작업이 잦을 경우에는 `StringBuffer/StringBuilder`를, 문자열 변경 작업이 거의 없는 경우에는 `String`을 사용하는 것만 이상적이다.
 
-# StringBuffer와 StringBuilder 차이점
+## StringBuffer와 StringBuilder 차이점
 
 `StringBuffer`와 `StringBuilder`는 공통적으로 가변성을 가지고 있고, 제공하는 메서드도 같고, 사용법도 동일하다.
 
 하지만 멀티 쓰레드 환경(Tread)에서 안정성(Safety)에 대한 차이가 난다.
 
-## 쓰레드 안전성
+### 쓰레드 안전성
 
 `StringBuffer`와 `StringBuilder`는 동기화(Synchronization)에서의 지원 측면에서 보면 차이가 명확해진다.
 
@@ -229,7 +229,7 @@ public class StringBufferVsStringBuilderTest {
 
 그래서 웹이나 소켓같은 비동기로 동작하는 환경에서는 `StringBuffer`을 사용하는 것이 안전하다.
 
-## 성능 비교
+### 성능 비교
 그럼 멀티 쓰레드 환경이 아니라 쓰레드 안정을 생각하지 않고 사용하는 상황일 때 어떤 것을 사용하는 것이 좋을까?
 아래코드는 `StringBuffer`와 `StringBuilder`의 성능을 비교하는 코드이다.
 

@@ -23,9 +23,49 @@ export async function getStaticPaths() {
 
 const { tag, posts, allTags } = Astro.props;
 const activeTag = tag.toLowerCase();
+const description = `${tag} 주제의 백엔드·개발 기술 글 모음 (${posts.length}편) — 023 DEV.`;
+const siteBase = Astro.site ?? Astro.url;
+const tagPath = `/tags/${activeTag}/`;
+const tagUrl = new URL(tagPath, siteBase).toString();
+
+const tagJsonLd = [
+	{
+		"@context": "https://schema.org",
+		"@type": "CollectionPage",
+		"@id": `${tagUrl}#collection`,
+		url: tagUrl,
+		name: `${tag} · 023 DEV`,
+		description,
+		inLanguage: "ko-KR",
+	},
+	{
+		"@context": "https://schema.org",
+		"@type": "BreadcrumbList",
+		itemListElement: [
+			{
+				"@type": "ListItem",
+				position: 1,
+				name: "Home",
+				item: new URL("/", siteBase).toString(),
+			},
+			{
+				"@type": "ListItem",
+				position: 2,
+				name: tag,
+				item: tagUrl,
+			},
+		],
+	},
+];
 ---
 
-<BaseLayout title={`Posts tagged with ${tag}`} wide={true}>
+<BaseLayout
+	title={`${tag} · 023 DEV`}
+	description={description}
+	canonical={tagPath}
+	jsonLd={tagJsonLd}
+	wide={true}
+>
 	<section class="blog-archive">
 		<p class="page-kicker">BLOG / TOPIC</p>
 		<div class="archive-header">
@@ -37,10 +77,10 @@ const activeTag = tag.toLowerCase();
 		</div>
 
 		<nav class="archive-toolbar" aria-label="주제 필터">
-			<a href="/blog" class="topic-chip">All posts</a>
+			<a href="/" class="topic-chip">All posts</a>
 			{allTags.map((tagItem) => (
 				<a
-					href={`/tags/${tagItem.toLowerCase()}`}
+					href={`/tags/${tagItem.toLowerCase()}/`}
 					class={tagItem.toLowerCase() === activeTag ? "topic-chip is-active" : "topic-chip"}
 					aria-current={tagItem.toLowerCase() === activeTag ? "page" : undefined}
 				>

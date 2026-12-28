@@ -43,7 +43,7 @@ const activePost = pathname.startsWith("/blog/")
 			<nav class="sidebar-nav" aria-label="주제">
 				{tags.map((tag) => (
 					<a
-						href={`/tags/${tag.toLowerCase()}`}
+						href={`/tags/${tag.toLowerCase()}/`}
 						class={activeTag === tag.toLowerCase() ? "is-active" : undefined}
 						aria-current={activeTag === tag.toLowerCase() ? "page" : undefined}
 					>

@@ -19,7 +19,13 @@ export default defineConfig({
     plugins: [tailwindcss()]
   },
 
-  integrations: [sitemap(), mdx(), react()],
+  integrations: [
+    sitemap({
+      filter: (page) => !page.endsWith('/blog/') && !page.includes('/api/'),
+    }),
+    mdx(),
+    react(),
+  ],
 
 
 });

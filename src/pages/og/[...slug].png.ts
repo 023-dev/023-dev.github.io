@@ -5,10 +5,19 @@ import { Resvg } from '@resvg/resvg-js';
 import fs from 'fs/promises';
 import path from 'path';
 
+let fontDataPromise: Promise<Buffer> | undefined;
+
+function getFontData() {
+    if (!fontDataPromise) {
+        fontDataPromise = fs.readFile(path.join(process.cwd(), 'public/fonts/Pretendard-Bold.otf'));
+    }
+    return fontDataPromise;
+}
+
 export async function GET({ params, props }: { params: any; props: any }) {
     const { title, date, tags } = props;
 
-    const fontData = await fs.readFile(path.join(process.cwd(), 'public/fonts/Pretendard-Bold.otf'));
+    const fontData = await getFontData();
 
     const markup = html`
     <div style="display: flex; flex-direction: column; height: 100%; width: 100%; background-color: #121212; color: white; padding: 80px; justify-content: space-between; font-family: 'Pretendard', sans-serif;">
@@ -56,7 +65,7 @@ export async function GET({ params, props }: { params: any; props: any }) {
 }
 
 export async function getStaticPaths() {
-    const posts = await getCollection('blog');
+    const posts = (await getCollection('blog')).filter((post) => post.data.visible !== false);
     return posts.map((post) => ({
         params: { slug: post.slug },
         props: post.data,

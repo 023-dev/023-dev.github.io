@@ -7,15 +7,37 @@ interface Props {
 	title: string;
 	description?: string;
 	image?: string;
+	imageAlt?: string;
+	canonical?: string;
+	ogType?: "website" | "article";
+	publishedTime?: Date;
+	modifiedTime?: Date;
+	tags?: string[];
+	author?: string;
+	noindex?: boolean;
+	jsonLd?: Record<string, unknown> | Record<string, unknown>[];
 }
-
-const canonicalURL = new URL(Astro.url.pathname, Astro.site);
 
 const {
 	title,
-	description = "Java, Spring, backend, and the small decisions behind reliable software.",
-	image = "/blog-placeholder-1.jpg",
+	description = "Java, Spring, 백엔드 아키텍처와 안정적인 소프트웨어를 만드는 기술 기록 — 023 DEV.",
+	image = "/og/default.png",
+	imageAlt = title,
+	canonical,
+	ogType = "website",
+	publishedTime,
+	modifiedTime,
+	tags = [],
+	author = "023 DEV",
+	noindex = false,
+	jsonLd,
 } = Astro.props;
+
+const siteBase = Astro.site ?? Astro.url;
+const canonicalURL = new URL(canonical ?? Astro.url.pathname, siteBase);
+const ogImageURL = new URL(image, siteBase);
+const rssURL = new URL("/rss.xml", siteBase);
+const structuredData = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
 
 const GA4_MEASUREMENT_ID =
 	import.meta.env.PUBLIC_GA4_MEASUREMENT_ID || "G-LDJQ09Q3V9";
@@ -58,24 +80,56 @@ const GA4_MEASUREMENT_ID =
 <!-- Font preloads (optional, since we use global.css imports but preloading is good for performance) -->
 <!-- Omitting for now to rely on CSS -->
 
-<!-- Canonical URL -->
+<!-- Canonical & Feed -->
 <link rel="canonical" href={canonicalURL} />
+<link rel="alternate" type="application/rss+xml" title="023 DEV RSS Feed" href={rssURL} />
+
+<!-- Search Engine Verification -->
+<meta name="google-site-verification" content="E0svqS_i-wM-M1jkvLzdfuTtGEPNuacGoE5KVWCOOR0" />
+<meta name="naver-site-verification" content="ffd49d218d539b5192f4248f1b58db37c08a663b" />
 
 <!-- Primary Meta Tags -->
 <title>{title}</title>
 <meta name="title" content={title} />
 <meta name="description" content={description} />
+<meta name="author" content={author} />
+<meta
+	name="robots"
+	content={noindex
+		? "noindex, follow"
+		: "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"}
+/>
 
 <!-- Open Graph / Facebook -->
-<meta property="og:type" content="website" />
-<meta property="og:url" content={Astro.url} />
+<meta property="og:type" content={ogType} />
+<meta property="og:site_name" content="023 DEV" />
+<meta property="og:locale" content="ko_KR" />
+<meta property="og:url" content={canonicalURL} />
 <meta property="og:title" content={title} />
 <meta property="og:description" content={description} />
-<meta property="og:image" content={new URL(image, Astro.url)} />
+<meta property="og:image" content={ogImageURL} />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content={imageAlt} />
+{ogType === "article" && publishedTime && (
+	<meta property="article:published_time" content={publishedTime.toISOString()} />
+)}
+{ogType === "article" && modifiedTime && (
+	<meta property="article:modified_time" content={modifiedTime.toISOString()} />
+)}
+{ogType === "article" && <meta property="article:author" content={author} />}
+{ogType === "article" && tags.map((tag) => (
+	<meta property="article:tag" content={tag} />
+))}
 
 <!-- Twitter -->
-<meta property="twitter:card" content="summary_large_image" />
-<meta property="twitter:url" content={Astro.url} />
-<meta property="twitter:title" content={title} />
-<meta property="twitter:description" content={description} />
-<meta property="twitter:image" content={new URL(image, Astro.url)} />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:url" content={canonicalURL} />
+<meta name="twitter:title" content={title} />
+<meta name="twitter:description" content={description} />
+<meta name="twitter:image" content={ogImageURL} />
+<meta name="twitter:image:alt" content={imageAlt} />
+
+{structuredData.map((schema) => (
+	<script type="application/ld+json" set:html={JSON.stringify(schema)} />
+))}

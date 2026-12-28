@@ -5,12 +5,12 @@ date: 2024-11-22 00:00:00
 tags: ["Engineering", "Backend"]
 ---
 
-# SynchronizedMap와 ConcurrentHashMap
+## SynchronizedMap와 ConcurrentHashMap
 `SynchronizedMap`과 `ConcurrentHashMap`은 둘 다 멀티 스레드 환경에서 사용할 수 있는 Map 구현체이다.
 하지만 두 클래스는 서로 다른 방식으로 동기화를 제공한다.
 이 글에서는 두 클래스의 차이점을 알아보고, 어떤 상황에서 어떤 클래스를 사용해야 하는지 알아보겠다.
 
-## SynchronizedMap
+### SynchronizedMap
 `SynchronizedMap`은 `Collections.synchronizedMap()` 메소드를 통해 생성할 수 있다.
 이 클래스는 내부적으로 `synchronized` 키워드를 사용하여 동기화를 제공한다.
 `Collections.synchronizedxxx`의 초기화 코드는 다음과 같다.
@@ -25,7 +25,7 @@ put 및 get 메소드 호출 시 동일한 작업을 수행하기 위해 락을 
 이처럼 컬렉션 전체에 대한 락을 사용하면 오버 헤드가 발생하며, 한 스레드가 맵을 수정하는 동안 다른 스레드는 대기해야 하는 과도한 락 문제가 발생할 수 있다.
 또한 이는 성능 저하를 야기할 수 있으며, `ConcurrentModificationException`이 발생할 수 있다.
 
-## ConcurrentHashMap
+### ConcurrentHashMap
 `ConcurrentHashMap`은 `SynchronizedMap`과 달리 락을 사용하여 동기화를 제공하지 않는다.
 이 클래스는 `synchronized` 키워드를 사용하지 않고, 내부적으로 락을 사용하여 동기화를 제공한다.
 
@@ -46,7 +46,7 @@ Map<String, String> map = new ConcurrentHashMap<>();
 이론적으로 봤을 때 16개의 버킷이 있기 때문에 16개의 스레드가 동시에 맵을 수정할 수 있다.
 필요하다면 `ConcurrentHashMap`의 크기를 늘릴 수 있으며, 이는 생성자에 전달할 수 있는 초기 용량을 조정하여 가능하다.
 
-## null 허용 여부
+### null 허용 여부
 `SynchronizedMap`과 `ConcurrentHashMap`은 null 키와 null 값을 다른 방식으로 처리한다.
 기본적으로 `SynchronizedMap`은 null 키와 null 값을 모두 허용한다.
 
