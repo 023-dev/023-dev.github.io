@@ -78,8 +78,18 @@ export default function Header() {
         <>
             <header className="site-header">
                 <div className="site-header__inner">
-                    <a href="/" className="site-brand" aria-label="023 DEV home">
-                        <span>023 DEV</span>
+                    <a href="/" className="site-brand" aria-label="023 tech home">
+                        <img
+                            src="/images/grass-logo.png"
+                            alt=""
+                            className="site-brand__icon"
+                            width="28"
+                            height="28"
+                        />
+                        <span className="site-brand__wordmark">
+                            <strong className="site-brand__primary">023</strong>
+                            <span className="site-brand__secondary">tech</span>
+                        </span>
                     </a>
 
                     <div className="header-actions">

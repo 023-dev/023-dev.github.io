@@ -1092,10 +1092,37 @@ body {
 }
 
 .site-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
     color: var(--openai-ink);
-    font-size: clamp(21px, 1.5vw, 30px);
+    font-size: clamp(21px, 1.5vw, 26px);
     font-weight: 700;
-    letter-spacing: -0.045em;
+    letter-spacing: -0.04em;
+    line-height: 1;
+}
+
+.site-brand__icon {
+    width: 1.15em;
+    height: 1.15em;
+    object-fit: contain;
+    flex-shrink: 0;
+}
+
+.site-brand__wordmark {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.14em;
+}
+
+.site-brand__primary {
+    font-weight: 800;
+    letter-spacing: -0.04em;
+}
+
+.site-brand__secondary {
+    font-weight: 300;
+    letter-spacing: -0.02em;
 }
 
 .site-nav {
