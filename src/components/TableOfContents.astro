@@ -1,5 +1,5 @@
 ---
-import type { MarkdownHeading } from 'astro';
+import type { MarkdownHeading } from "astro";
 
 interface Props {
 	headings: MarkdownHeading[];
@@ -8,18 +8,24 @@ interface Props {
 const { headings } = Astro.props;
 
 const filteredHeadings = headings.filter((heading) => heading.depth <= 3);
+const minDepth =
+	filteredHeadings.length > 0
+		? Math.min(...filteredHeadings.map((heading) => heading.depth))
+		: 2;
 ---
 
-<nav class="toc">
-	<ul>
+<nav class="toc" aria-label="목차">
+	<ul class="toc-list">
 		{
 			filteredHeadings.map((heading) => (
-				<li class={`toc-item depth-${heading.depth}`}>
-					<a
-						href={`#${heading.slug}`}
-					>
-						{heading.text}
-					</a>
+				<li
+					class:list={[
+						"toc-item",
+						`depth-${heading.depth}`,
+						heading.depth > minDepth && "toc-item--sub",
+					]}
+				>
+					<a href={`#${heading.slug}`}>{heading.text}</a>
 				</li>
 			))
 		}
@@ -27,45 +33,115 @@ const filteredHeadings = headings.filter((heading) => heading.depth <= 3);
 </nav>
 
 <script>
-	const observer = new IntersectionObserver(
-		(entries) => {
-			entries.forEach((entry) => {
-				const id = entry.target.getAttribute('id');
-				if (id) {
-					const tocItems = document.querySelectorAll(`.toc-item a[href="#${id}"]`);
-					if (tocItems.length > 0) {
-						if (entry.isIntersecting) {
-							document
-								.querySelectorAll('.toc-item')
-								.forEach((item) => item.classList.remove('active'));
-							tocItems.forEach((tocItem) =>
-								tocItem.parentElement?.classList.add('active'),
-							);
-						}
+	declare global {
+		interface Window {
+			__tocCleanup?: () => void;
+		}
+	}
+
+	function setupTableOfContents() {
+		window.__tocCleanup?.();
+
+		const tocLinks = Array.from(
+			document.querySelectorAll<HTMLAnchorElement>(".toc .toc-item > a[href^='#']"),
+		);
+		if (tocLinks.length === 0) return;
+
+		const seenIds = new Set<string>();
+		const trackedHeadings: { id: string; el: HTMLElement }[] = [];
+
+		for (const link of tocLinks) {
+			const rawHash = link.getAttribute("href");
+			if (!rawHash || rawHash.length < 2) continue;
+			const id = decodeURIComponent(rawHash.slice(1));
+			if (seenIds.has(id)) continue;
+			const el = document.getElementById(id);
+			if (el) {
+				seenIds.add(id);
+				trackedHeadings.push({ id, el });
+			}
+		}
+
+		if (trackedHeadings.length === 0) return;
+
+		const desktopToc = document.querySelector<HTMLElement>(".article-toc .toc");
+		let currentActiveId = "";
+		let rafId = 0;
+
+		const setActive = (id: string) => {
+			if (!id || id === currentActiveId) return;
+			currentActiveId = id;
+
+			for (const link of tocLinks) {
+				const rawHash = link.getAttribute("href") ?? "";
+				const linkId = decodeURIComponent(rawHash.slice(1));
+				const isMatch = linkId === id;
+				link.parentElement?.classList.toggle("active", isMatch);
+				if (isMatch) {
+					link.setAttribute("aria-current", "location");
+				} else {
+					link.removeAttribute("aria-current");
+				}
+			}
+
+			if (desktopToc && desktopToc.scrollHeight > desktopToc.clientHeight) {
+				const activeLink = desktopToc.querySelector<HTMLElement>(".toc-item.active > a");
+				if (activeLink) {
+					const containerRect = desktopToc.getBoundingClientRect();
+					const linkRect = activeLink.getBoundingClientRect();
+					const padding = 24;
+					if (linkRect.top < containerRect.top + padding) {
+						desktopToc.scrollTop += linkRect.top - containerRect.top - padding;
+					} else if (linkRect.bottom > containerRect.bottom - padding) {
+						desktopToc.scrollTop += linkRect.bottom - containerRect.bottom + padding;
 					}
 				}
-			});
-		},
-		{ rootMargin: '-100px 0px -66%' }
-	);
+			}
+		};
 
-	const headings = document.querySelectorAll('h1, h2, h3');
-	headings.forEach((heading) => {
-		observer.observe(heading);
-	});
+		const updateActiveHeading = () => {
+			rafId = 0;
+			const offset = 120;
+			const atBottom =
+				window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+
+			if (atBottom) {
+				setActive(trackedHeadings[trackedHeadings.length - 1].id);
+				return;
+			}
+
+			let activeId = trackedHeadings[0].id;
+			for (const heading of trackedHeadings) {
+				if (heading.el.getBoundingClientRect().top <= offset) {
+					activeId = heading.id;
+				} else {
+					break;
+				}
+			}
+			setActive(activeId);
+		};
+
+		const onScroll = () => {
+			if (!rafId) {
+				rafId = window.requestAnimationFrame(updateActiveHeading);
+			}
+		};
+
+		window.addEventListener("scroll", onScroll, { passive: true });
+		window.addEventListener("resize", onScroll, { passive: true });
+		updateActiveHeading();
+
+		window.__tocCleanup = () => {
+			window.removeEventListener("scroll", onScroll);
+			window.removeEventListener("resize", onScroll);
+			if (rafId) {
+				window.cancelAnimationFrame(rafId);
+			}
+		};
+	}
+
+	document.addEventListener("astro:page-load", setupTableOfContents);
+	if (document.readyState !== "loading") {
+		setupTableOfContents();
+	}
 </script>
-
-<style>
-	.depth-3 {
-		margin-left: 0.5rem;
-	}
-
-	.toc-item.active {
-		border-color: var(--openai-ink, #111827);
-	}
-
-	.toc-item.active a {
-		color: var(--openai-ink, #111827);
-		font-weight: 600;
-	}
-</style>

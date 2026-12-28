@@ -175,7 +175,7 @@
     }
 
     /* Dark mode adaptation */
-    :root[class~="dark"] .prose :not(pre) > code {
+    :root[data-theme="dark"] .prose :not(pre) > code {
         background-color: rgba(255, 255, 255, 0.1);
         color: #ff7b72;
     }

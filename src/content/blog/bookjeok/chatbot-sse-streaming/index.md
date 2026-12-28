@@ -1,5 +1,5 @@
 ---
-visible: true
+visible: false
 title: "챗봇 답변은 왜 조각으로 보내야 할까: SSE delta·done·error 설계"
 heroImage: "./thumbnail.png"
 date: 2026-12-24 12:00:00

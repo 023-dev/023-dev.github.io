@@ -5,6 +5,7 @@ const blog = defineCollection({
     // Type-check frontmatter using a schema
     schema: ({ image }) => z.object({
         title: z.string(),
+        description: z.string().nullish().transform((value) => value ?? undefined),
         // Transformer string tags into array
         tags: z.array(z.string()).default([]),
         series: z.string().optional(),

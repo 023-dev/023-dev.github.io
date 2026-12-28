@@ -1,6 +1,6 @@
 ---
 visible: true
-title: "쓰레드 "
+title: "스레드"
 date: 2025-09-23 23:00:00
 tags: ["Backend"]
 heroImage: "./img_1.png"

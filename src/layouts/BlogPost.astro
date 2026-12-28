@@ -14,7 +14,7 @@ type Props = CollectionEntry<"blog">["data"] & {
 	readingTime?: string;
 };
 
-const { title, date, headings, previousPost, nextPost, readingTime, heroImage, tags } =
+const { title, description, date, headings, previousPost, nextPost, readingTime, heroImage, tags } =
 	Astro.props;
 const hasTableOfContents = headings?.some((heading) => heading.depth <= 3) ?? false;
 const slug = Astro.url.pathname.replace(/^\/blog\/|\/$/g, "");
@@ -22,14 +22,15 @@ const ogImage = `/og/${slug}.png`;
 const shouldShowHero = slug !== "etc/good-team";
 ---
 
-<BaseLayout title={title} wide={true} image={ogImage}>
+<BaseLayout title={title} description={description} wide={true} image={ogImage}>
 	<article class:list={["article-page", slug === "etc/good-team" && "article-page--good-team"]}>
 		<div class="article-layout">
 			<div class="article-main">
 		<header class="article-header">
-			<a href="/blog" class="article-back">← All posts</a>
+			<a href="/" class="article-back">← All posts</a>
 			<p class="article-kicker">Blog / {tags?.[0] ?? "Note"} / Article</p>
 			<h1 class="article-title" data-pagefind-meta="title">{title}</h1>
+			{description && <p class="article-summary">{description}</p>}
 
 			<div style="display: none">
 				{heroImage && (
