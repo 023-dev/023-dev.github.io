@@ -2,7 +2,7 @@
 visible: true
 title: "PG 타임아웃과 이미 써 버린 포인트, 돈이 걸린 정합성은 어떻게 지킬까"
 description: "PG 승인 결과를 알 수 없는 타임아웃 구간을 포인트 예약·확정·해제 상태로 다루고, 리뷰 삭제 시 이미 사용된 보너스 포인트를 예약분 침범 없이 미회수 원장과 FIFO 상계로 풀어낸 설계 기록이다."
-heroImage: "./payment-state-flow.png"
+heroImage: "./thumbnail.png"
 date: 2026-12-15 22:46:25
 tags:
   - 결제
@@ -31,7 +31,50 @@ tags:
 
 이 문제를 풀기 위해 포인트 사용을 단번에 차감하지 않고 **`예약(RESERVED)` → `확정` 또는 `해제`**의 2단계 상태 전이로 분리했다.
 
-![결제 포인트 예약과 '알 수 없음' 상태 전이](./payment-state-flow.png)
+<figure class="bv-figure">
+  <div class="bv-header">
+    <p class="bv-title">결제 포인트 예약(RESERVED)과 PG 타임아웃 상태 전이</p>
+    <p class="bv-subtitle">타임아웃을 실패로 단정해 포인트를 돌려주지 않고, 예약을 유지한 채 PG 대사로 최종 확정·해제를 결정합니다.</p>
+  </div>
+  <svg class="bv-svg" viewBox="0 0 760 288" role="img" aria-label="결제 시도 시 포인트를 RESERVED 상태로 묶고, PG 승인 시 확정, 거절 시 해제하며, 타임아웃 발생 시 PG_PENDING으로 예약을 유지해 이중 사용과 포인트 증발을 막는 상태 전이 다이어그램">
+    <!-- Step 1: Reserve -->
+    <rect x="18" y="96" width="166" height="96" rx="12" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="101" y="128" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">1. 결제 시도 · 예약</text>
+    <text x="101" y="149" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">Idempotency-Key 검증</text>
+    <text x="101" y="167" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">잔액 잠금 → RESERVED</text>
+
+    <line x1="190" y1="144" x2="228" y2="144" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+
+    <!-- Step 2: PG Request -->
+    <rect x="234" y="96" width="156" height="96" rx="12" fill="var(--bv-group)" stroke="var(--bv-border-strong)" />
+    <text x="312" y="128" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">2. PG 승인 요청</text>
+    <text x="312" y="149" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">가용 잔액과 분리 유지</text>
+    <text x="312" y="167" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">외부 승인 응답 대기</text>
+
+    <!-- Branch 1: Approved -->
+    <path d="M396 120 L430 48 L462 48" fill="none" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+    <text x="444" y="38" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11" font-weight="600">승인</text>
+    <rect x="468" y="14" width="274" height="68" rx="12" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+    <text x="605" y="42" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">예약 확정 (실제 차감 전환)</text>
+    <text x="605" y="62" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11.5">RESERVED → CONFIRMED · 결제 완료</text>
+
+    <!-- Branch 2: Timeout / Unknown -->
+    <line x1="396" y1="144" x2="462" y2="144" stroke="var(--bv-bad)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+    <text x="429" y="133" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11" font-weight="600">타임아웃</text>
+    <rect x="468" y="102" width="274" height="84" rx="12" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+    <text x="605" y="129" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="700">예약 유지 · PG_PENDING</text>
+    <text x="605" y="149" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5">결과 미상 구간 동안 포인트 동결</text>
+    <text x="605" y="168" text-anchor="middle" fill="var(--bv-muted)" font-size="11">PG 상태 조회 · 지연 웹훅 도착 후 확정/해제</text>
+
+    <!-- Branch 3: Rejected / Expired -->
+    <path d="M396 168 L430 240 L462 240" fill="none" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+    <text x="444" y="258" text-anchor="middle" fill="var(--bv-muted)" font-size="11" font-weight="600">거절</text>
+    <rect x="468" y="206" width="274" height="68" rx="12" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="605" y="234" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">예약 해제 (가용 잔액 복원)</text>
+    <text x="605" y="254" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">RESERVED → RELEASED · 미회수분 상계</text>
+  </svg>
+  <div class="bv-banner bv-banner--bad">Blocked · 미확정 결제(PG_PENDING)가 남아 있는 동안 사용자 임의 취소 및 만료 스케줄러의 예약 해제를 차단</div>
+</figure>
 
 결제 시도가 시작되면 사용할 포인트만큼을 먼저 예약 상태로 묶어 다른 결제에서 중복으로 쓰지 못하게 막는다. 이후 PG 승인이 정상 확인되면 그때 예약을 확정해 실제 차감으로 전환하고, 반대로 PG 거절이 확인되거나 미승인 주문이 만료되면 예약을 해제해 가용 잔액으로 되돌린다. 핵심은 **타임아웃이 발생했을 때**다. 결과를 모르는 동안에는 예약을 풀지 않고 그대로 유지한 채, PG 상태 조회나 지연 도착한 웹훅으로 최종 승인 여부가 판명된 뒤에야 확정이나 해제로 움직인다.
 
@@ -58,8 +101,6 @@ public void execute(final Long userId, final Long attemptId, final BigDecimal am
 
 여기서 놓치기 쉬운 경계가 하나 더 있다. 타임아웃 직후 답답해진 사용자가 '주문 취소'를 누르거나 주문 만료 스케줄러가 도는 상황이다. 아직 PG 승인 여부가 확인되지도 않았는데 주문을 먼저 취소 처리하고 포인트 예약을 풀어 버리면, 뒤늦게 'PG 승인 완료'가 도착했을 때 돈은 빠져나갔는데 주문은 취소된 사고가 난다. 그래서 취소나 만료를 처리하기 전에는 반드시 미확정 결제 시도가 남아 있는지(`HasUnconfirmedCheckoutUseCase`)부터 확인해 `PG_PENDING` 상태로 막아 두고, 실제 취소나 만료가 확정된 시점에만 활성 예약을 해제하도록 순서를 강제했다.[^1]
 
-![결제 승인 확정 후 완료 화면](./payment-complete.png)
-
 예약 모델 덕분에 '앞으로 쓸 포인트'의 정합성은 단단해졌다. 그런데 이 예약 상태를 도입하고 나니, 반대편 기능인 **리뷰 삭제 시 보너스 포인트 회수**에서 예상치 못한 충돌 지점이 모습을 드러냈다.
 
 ## 이미 써 버린 리뷰 포인트는 어디서 거두어야 할까
@@ -74,7 +115,61 @@ public void execute(final Long userId, final Long attemptId, final BigDecimal am
 
 해법으로 기존 잔액 테이블의 음수 허용 규칙이나 과거 이력 스키마를 건드리는 대신, 아직 다 거두지 못한 회수금만 별도로 적는 미회수 원장 테이블(`point_recovery`)을 새로 두었다.
 
-![리뷰 포인트 미회수 원장과 FIFO 상계 흐름](./point-recovery-flow.png)
+<figure class="bv-figure">
+  <div class="bv-header">
+    <p class="bv-title">리뷰 보너스 회수 시 예약분 보호와 미회수 원장(point_recovery) FIFO 상계</p>
+    <p class="bv-subtitle">진행 중인 결제 예약분은 침범하지 않고, 부족분은 별도 원장에 기록해 이후 포인트 유입 시 순서대로 상계합니다.</p>
+  </div>
+  <svg class="bv-svg" viewBox="0 0 760 292" role="img" aria-label="리뷰 삭제 시 500포인트를 회수할 때 결제 예약분 100포인트는 침범하지 않고 가용 잔액 100포인트만 차감한 뒤 부족분 400포인트를 point_recovery 원장에 기록하여 향후 적립·복원·해제 시점에 FIFO로 자동 상계하는 흐름도">
+    <!-- Left: Review Deleted -->
+    <rect x="18" y="20" width="196" height="96" rx="12" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="116" y="49" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">리뷰 삭제 (-500P 회수)</text>
+    <text x="116" y="70" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">전체 잔액 200P 보유 중</text>
+    <text x="116" y="88" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">(결제 예약 100P + 가용 100P)</text>
+
+    <line x1="220" y1="68" x2="254" y2="68" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+
+    <!-- Center Split: Protected vs Deducted -->
+    <rect x="260" y="16" width="232" height="46" rx="10" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+    <text x="376" y="36" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12" font-weight="600">Blocked · 결제 예약분 100P</text>
+    <text x="376" y="52" text-anchor="middle" fill="var(--bv-muted)" font-size="11">침범 차단 (진행 중 결제 보호)</text>
+
+    <rect x="260" y="74" width="232" height="46" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="376" y="94" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">Allowed · 가용 잔액 100P만 차감</text>
+    <text x="376" y="110" text-anchor="middle" fill="var(--bv-muted)" font-size="11">남은 미회수 부족분 400P 산출</text>
+
+    <line x1="498" y1="97" x2="532" y2="97" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+
+    <!-- Right: Recovery Ledger -->
+    <rect x="538" y="20" width="204" height="96" rx="12" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+    <text x="640" y="49" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">point_recovery 원장 기록</text>
+    <text x="640" y="70" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11.5">remainingAmount = 400P</text>
+    <text x="640" y="88" text-anchor="middle" fill="var(--bv-muted)" font-size="11">음수 잔액 없이 회수 근거 보존</text>
+
+    <!-- Vertical connector to FIFO box -->
+    <line x1="640" y1="122" x2="640" y2="152" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+
+    <!-- Bottom Group: 4 Inflow Checkpoints -->
+    <rect x="18" y="158" width="724" height="120" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+    <text x="36" y="184" fill="var(--bv-muted)" font-size="12" font-weight="600">가용 포인트 유입 길목마다 오래된 미회수 원장부터 자동 상계 (잔액 비관적 락 내부 FIFO 실행)</text>
+
+    <rect x="36" y="200" width="162" height="60" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="117" y="226" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">신규 리뷰 적립</text>
+    <text x="117" y="244" text-anchor="middle" fill="var(--bv-muted)" font-size="11">적립분 즉시 FIFO 상계</text>
+
+    <rect x="212" y="200" width="162" height="60" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="293" y="226" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">도서 구매 적립</text>
+    <text x="293" y="244" text-anchor="middle" fill="var(--bv-muted)" font-size="11">적립분 즉시 FIFO 상계</text>
+
+    <rect x="388" y="200" width="162" height="60" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="469" y="226" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">결제 취소 복원</text>
+    <text x="469" y="244" text-anchor="middle" fill="var(--bv-muted)" font-size="11">복원 포인트 FIFO 상계</text>
+
+    <rect x="564" y="200" width="162" height="60" rx="10" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+    <text x="645" y="226" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12" font-weight="600">결제 예약 해제</text>
+    <text x="645" y="244" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11">해제와 상계 원자적 처리</text>
+  </svg>
+</figure>
 
 리뷰가 삭제되면 시스템은 전체 잔액이 아니라 **결제 예약분을 뺀 순수 사용 가능 잔액**까지만 먼저 차감한다. 가용 잔액이 100포인트뿐이었다면 100포인트만 차감하고, 남은 부족분 400포인트는 `point_recovery` 원장에 미회수 잔액(`remainingAmount = 400`)으로 기록해 둔다. 진행 중인 결제 예약분은 단 1원도 건드리지 않으므로 결제 흐름은 안전하게 보호된다.
 

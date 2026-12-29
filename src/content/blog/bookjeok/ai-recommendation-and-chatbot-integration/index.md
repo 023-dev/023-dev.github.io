@@ -43,7 +43,51 @@ public class RequestProfileSyncUseCase {
 
 여기서 일반적인 이벤트 아웃박스와 다르게 설계한 지점이 하나 있다. 변경 이벤트를 시간순으로 차곡차곡 쌓는 대신 **사용자당 대기 작업을 단 1건으로 합친 것**이다. 연동 대상인 AI 프로필 API는 변경분만 더하는 `PATCH`가 아니라 현재 프로필 전체를 덮어쓰는 `PUT` 방식이었다. 사용자가 1분 동안 취향 태그를 다섯 번 고쳤더라도 앞선 네 번의 중간 상태를 굳이 순서대로 다 전송할 이유가 없다. 실행 시점의 가장 최신 프로필 한 번만 보내면 불필요한 외부 호출도 줄고 순서 역전 문제도 사라진다.
 
-![추천 프로필 갱신 아웃박스 흐름](./profile-sync-flow.png)
+<figure class="bv-figure">
+  <div class="bv-header">
+    <p class="bv-title">온보딩 프로필 단일 작업 Outbox와 실행 시점 재검증</p>
+    <p class="bv-subtitle">외부 HTTP 호출을 요청 트랜잭션 밖으로 분리하고, 비동기 전송 직전에 동의 상태와 리비전을 다시 검증합니다.</p>
+  </div>
+  <svg class="bv-svg" viewBox="0 0 760 282" role="img" aria-label="온보딩 요청 시 MySQL에 취향과 사용자당 1건의 Outbox 작업만 저장하고 즉시 응답한 뒤, 비동기 워커가 동의·계정 상태와 리비전을 재확인해 AI 서버에 PUT으로 동기화하는 구조도">
+    <!-- Left Group: Onboarding Request Transaction -->
+    <rect x="18" y="14" width="324" height="168" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+    <text x="36" y="38" fill="var(--bv-muted)" font-size="12" font-weight="600">온보딩 요청 트랜잭션 (MySQL)</text>
+
+    <rect x="36" y="50" width="288" height="54" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="180" y="73" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">취향 저장 + 단일 Outbox 병합</text>
+    <text x="180" y="91" text-anchor="middle" fill="var(--bv-muted)" font-size="11">사용자당 대기 작업 1건 유지 · 리비전 기록</text>
+
+    <rect x="36" y="116" width="288" height="52" rx="10" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+    <text x="180" y="138" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="600">즉시 성공 응답 (외부 HTTP 분리)</text>
+    <text x="180" y="156" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11">AI 서버 지연·장애가 회원가입을 막지 않음</text>
+
+    <!-- Connector -->
+    <line x1="348" y1="77" x2="404" y2="77" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+    <text x="376" y="65" text-anchor="middle" fill="var(--bv-muted)" font-size="11" font-weight="600">폴링</text>
+
+    <!-- Right Group: Async Worker & AI Server -->
+    <rect x="410" y="14" width="332" height="168" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+    <text x="428" y="38" fill="var(--bv-muted)" font-size="12" font-weight="600">비동기 워커 → 외부 AI 프로필 PUT</text>
+
+    <rect x="428" y="50" width="296" height="54" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="576" y="73" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">동의·계정 재확인 → 최신 프로필 PUT</text>
+    <text x="576" y="91" text-anchor="middle" fill="var(--bv-muted)" font-size="11">중간 수정은 합치고 최신 스냅샷 1회만 전송</text>
+
+    <rect x="428" y="116" width="296" height="52" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="576" y="138" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">리비전 일치 시에만 완료 확정</text>
+    <text x="576" y="156" text-anchor="middle" fill="var(--bv-muted)" font-size="11">전송 도중 새 수정 발생 시 덮어쓰기 방지</text>
+
+    <!-- Bottom Guard Row -->
+    <rect x="18" y="198" width="352" height="68" rx="12" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+    <text x="194" y="226" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12" font-weight="600">Blocked · 대기 중 동의 철회 · 회원 탈퇴</text>
+    <text x="194" y="246" text-anchor="middle" fill="var(--bv-muted)" font-size="11">실행 직전 재검증으로 외부 AI 전송 즉시 차단</text>
+
+    <rect x="390" y="198" width="352" height="68" rx="12" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="566" y="226" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">AI 서버 장애 시 지수 백오프 재시도</text>
+    <text x="566" y="246" text-anchor="middle" fill="var(--bv-muted)" font-size="11">30초 → 최대 15분 간격으로 유실 없이 복구 대기</text>
+  </svg>
+  <div class="bv-banner bv-banner--good">사용자당 단일 작업 병합(PUT 스냅샷)으로 중복 외부 호출과 이벤트 순서 역전 문제를 동시에 제거</div>
+</figure>
 
 다만 작업을 비동기 워커로 넘기는 순간 꼭 다루어야 할 시간차의 함정이 생긴다.
 
@@ -59,7 +103,51 @@ public class RequestProfileSyncUseCase {
 
 그렇다고 백엔드의 모든 외래키를 `ISBN`으로 뜯어고치는 것은 빈대 잡으려다 초가삼간을 태우는 일이다. 실제 운영 도서 카탈로그를 열어 보면 ISBN이 아예 비어 있는 옛날 책도 있고, 오타로 체크 디지트가 깨진 값이나 서로 다른 두 상품에 같은 ISBN이 중복 입력된 오염 데이터도 섞여 있기 때문이다.
 
-![내부 도서 ID와 ISBN-13 연동 경계](./isbn-boundary.png)
+<figure class="bv-figure">
+  <div class="bv-header">
+    <p class="bv-title">내부 도서 ID와 외부 ISBN-13 연동 번역·격리 경계</p>
+    <p class="bv-subtitle">내부 거래 도메인의 기본키는 그대로 지키고, AI 서버와 통신하는 경계에서만 1:1 검증 번역과 크기 예산을 강제합니다.</p>
+  </div>
+  <svg class="bv-svg" viewBox="0 0 760 248" role="img" aria-label="서점 백엔드의 내부 도서 ID와 외부 AI 서버의 ISBN-13 사이에서 체크 디지트와 1대1 매핑, 4KB 및 64KiB 요청 예산을 검증하고 오염된 ISBN 도서를 연동 대상에서만 격리하는 경계 다이어그램">
+    <!-- Left: Backend Domain -->
+    <rect x="18" y="14" width="212" height="156" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+    <text x="36" y="38" fill="var(--bv-muted)" font-size="12" font-weight="600">서점 백엔드 도메인</text>
+    <rect x="34" y="50" width="180" height="48" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="124" y="71" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">내부 식별자 (book_id)</text>
+    <text x="124" y="88" text-anchor="middle" fill="var(--bv-muted)" font-size="11">주문 · 리뷰 · 내 서재 외래키</text>
+    <rect x="34" y="108" width="180" height="48" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="124" y="129" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">실시간 재고 · 판매 상태</text>
+    <text x="124" y="146" text-anchor="middle" fill="var(--bv-muted)" font-size="11">추천 수신 후 판매 가능 재계산</text>
+
+    <line x1="236" y1="92" x2="266" y2="92" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+
+    <!-- Center: Translation Boundary -->
+    <rect x="272" y="14" width="232" height="156" rx="14" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+    <text x="290" y="38" fill="var(--bv-good-ink)" font-size="12" font-weight="600">ISBN-13 번역 · 예산 경계</text>
+    <rect x="288" y="50" width="200" height="48" rx="10" fill="var(--bv-node)" stroke="var(--bv-good-border)" />
+    <text x="388" y="71" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12" font-weight="600">978/979 체크 디지트 · 1:1 매핑</text>
+    <text x="388" y="88" text-anchor="middle" fill="var(--bv-muted)" font-size="11">정확히 한 권에만 대응할 때 허용</text>
+    <rect x="288" y="108" width="200" height="48" rx="10" fill="var(--bv-node)" stroke="var(--bv-good-border)" />
+    <text x="388" y="129" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12" font-weight="600">GET 4KB · POST 64KiB 예산</text>
+    <text x="388" y="146" text-anchor="middle" fill="var(--bv-muted)" font-size="11">초과 시 오래된 이력부터 절삭</text>
+
+    <line x1="510" y1="92" x2="540" y2="92" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+
+    <!-- Right: External AI Server -->
+    <rect x="546" y="14" width="196" height="156" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+    <text x="564" y="38" fill="var(--bv-muted)" font-size="12" font-weight="600">외부 AI 서버</text>
+    <rect x="562" y="50" width="164" height="48" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="644" y="71" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">ISBN-13 전용 규격</text>
+    <text x="644" y="88" text-anchor="middle" fill="var(--bv-muted)" font-size="11">추천 피드 · 쇼핑 챗봇</text>
+    <rect x="562" y="108" width="164" height="48" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="644" y="129" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">최근 취향 우선 반영</text>
+    <text x="644" y="146" text-anchor="middle" fill="var(--bv-muted)" font-size="11">번역 불가 시 일반 모드 폴백</text>
+
+    <!-- Bottom Guard -->
+    <rect x="18" y="186" width="724" height="48" rx="12" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+    <text x="380" y="215" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12" font-weight="600">Blocked · ISBN 누락 · 체크 디지트 오류 · 중복 입력 도서는 카탈로그에서 유지하되 AI 연동 대상에서만 격리</text>
+  </svg>
+</figure>
 
 그래서 내부 도메인과 거래 기록은 기존 내부 ID를 그대로 지키고, **오직 AI 서버와 대화를 나누는 연동 경계에서만 양방향 번역을 수행**하기로 선을 그었다. 품절 여부나 판매 가능 상태 역시 AI 서버가 기억하는 낡은 메타데이터를 믿지 않고, 추천 목록을 받은 뒤 우리 백엔드의 실시간 재고 기준으로 다시 계산한다.
 
@@ -85,23 +173,65 @@ public static Optional<String> normalize(final String value) {
 
 여기에 시간의 흐름에 따른 **요청 크기 예산**도 함께 걸었다. 독서가 취미인 회원의 구매·서재 이력은 해가 갈수록 수백, 수천 권으로 불어난다. 이를 아무 제한 없이 쿼리스트링이나 본문에 다 붙여 보내면 어느 날 갑자기 URL 길이 제한이나 본문 한도에 걸려 추천 피드 전체가 깨진다. 그래서 `GET` 추천 피드는 인코딩된 URL 기준 **4,096바이트**(페이징 커서 자리 사전 확보), `POST` 쇼핑 챗봇은 JSON 본문 기준 **64KiB**를 상한선으로 두고, 예산을 넘기면 오래된 이력부터 잘라 최근 취향이 우선 반영되도록 만들었다. 만약 장바구니 기반 대화를 요청했는데 장바구니 안에 ISBN으로 번역할 수 없는 도서가 섞여 있다면, 일부만 아는 척 대답해 혼란을 주는 대신 해당 턴을 일반 추천 모드로 안전하게 낮추어 응답한다.
 
-![개인화 도서 추천 결과 화면](./ai-recommendation.png)
-
 ## 미리보기는 빠르게 흘려보내고 정답은 저장 뒤에 확정하기
 
 마지막 세 번째 균열은 쇼핑 챗봇의 체감 대기 시간이었다. 거대 언어 모델(LLM)이 답변 전체를 생성하고 백엔드가 추천 도서 검증과 DB 대화 저장까지 마친 뒤에야 단일 JSON 응답을 내려주니, 답변이 조금만 길어져도 사용자는 몇 초 동안 멈춰 있는 빈 말풍선만 바라보며 '먹통이 됐나?' 하고 화면을 이탈했다.
 
 이를 풀기 위해 기존 메시지 전송 엔드포인트의 JSON 계약을 그대로 유지한 채, 클라이언트가 `Accept: text/event-stream` 헤더를 보낼 때만 SSE 스트림을 열어 답변 조각을 실시간으로 흘려보내도록 확장했다. 질문 한 번에 서버가 답변 조각을 단방향으로 이어 보내는 흐름이므로 양방향 WebSocket을 새로 여는 것보다 기존 HTTP 인증과 인프라를 그대로 타는 SSE가 훨씬 간결했다.
 
-![delta 미리보기 조각과 DB 저장 뒤 확정되는 done 이벤트 구조](./img_2.png)
+<figure class="bv-figure">
+  <div class="bv-header">
+    <p class="bv-title">챗봇 SSE 스트리밍: 미리보기(delta)와 DB 저장 후 확정(done) 분리</p>
+    <p class="bv-subtitle">글자 조각은 즉시 흘려보내 체감 대기를 줄이고, 최종 완료 신호는 MySQL 커밋 이후에만 발행합니다.</p>
+  </div>
+  <svg class="bv-svg" viewBox="0 0 760 266" role="img" aria-label="외부 LLM 스트림에서 delta 이벤트는 미리보기로 즉시 전송하되 큐 적체 시 생략 가능하고, 전체 검증과 MySQL 커밋이 끝난 뒤에만 done 확정 이벤트를 보내며 브라우저 연결이 먼저 끊겨도 서버 저장은 완주하는 다이어그램">
+    <!-- Left: Upstream AI Stream -->
+    <rect x="18" y="16" width="176" height="154" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+    <text x="106" y="44" text-anchor="middle" fill="var(--bv-muted)" font-size="12" font-weight="600">외부 LLM 스트림 수신</text>
+    <rect x="32" y="58" width="148" height="96" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="106" y="88" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">스트림 크기 상한 가드</text>
+    <text x="106" y="109" text-anchor="middle" fill="var(--bv-muted)" font-size="11">단건 64KiB 상한</text>
+    <text x="106" y="127" text-anchor="middle" fill="var(--bv-muted)" font-size="11">전체 256KiB 상한</text>
+
+    <!-- Track 1: Preview delta -->
+    <path d="M200 72 L232 50" fill="none" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+    <rect x="238" y="16" width="242" height="68" rx="12" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="359" y="43" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">1. delta 이벤트 (실시간 미리보기)</text>
+    <text x="359" y="63" text-anchor="middle" fill="var(--bv-muted)" font-size="11">큐(&gt;8) 적체 시 중간 조각 생략 허용</text>
+
+    <line x1="486" y1="50" x2="514" y2="50" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+
+    <rect x="520" y="16" width="222" height="68" rx="12" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="631" y="43" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">말풍선 즉시 렌더링</text>
+    <text x="631" y="63" text-anchor="middle" fill="var(--bv-muted)" font-size="11">X-Accel-Buffering: no 무버퍼</text>
+
+    <!-- Track 2: Commit then done -->
+    <path d="M200 114 L232 136" fill="none" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+    <rect x="238" y="102" width="242" height="68" rx="12" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+    <text x="359" y="129" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">2. 도서 검증 + MySQL 커밋</text>
+    <text x="359" y="149" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11">대화 이력 영구 저장 확정 후 진행</text>
+
+    <line x1="486" y1="136" x2="514" y2="136" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+
+    <rect x="520" y="102" width="222" height="68" rx="12" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+    <text x="631" y="129" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">done 이벤트 (최종 정답 확정)</text>
+    <text x="631" y="149" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11">메시지 ID 부여 · 새로고침 정합성 보장</text>
+
+    <!-- Bottom Lifecycle Separation -->
+    <rect x="18" y="188" width="724" height="64" rx="12" fill="var(--bv-group)" stroke="var(--bv-border)" />
+    <rect x="34" y="202" width="198" height="36" rx="8" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+    <text x="133" y="225" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11.5" font-weight="600">브라우저 탭 종료 · SSE 단절</text>
+    <line x1="240" y1="220" x2="268" y2="220" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+    <text x="504" y="216" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">클라이언트 소켓 쓰기만 중단하고, 업스트림 수신과 MySQL 저장은 끝까지 완주</text>
+    <text x="504" y="236" text-anchor="middle" fill="var(--bv-muted)" font-size="11">이미 생성 비용을 치른 답변이 증발해 재방문 시 질문만 남는 불일치 방지</text>
+  </svg>
+</figure>
 
 스트리밍을 설계할 때 가장 공들인 원칙은 **`delta`는 어디까지나 미리보기이고, 진짜 정답은 `done` 하나뿐**이라는 역할 분리였다.
 
 AI가 생성 중인 글자 조각들은 `delta` 이벤트에 실어 도착하는 즉시 화면 말풍선을 채운다. 하지만 모든 생성이 끝났다고 해서 곧바로 완료 신호를 보내지는 않는다. 백엔드가 전체 응답과 추천 도서 목록을 검증하고 **MySQL에 대화 이력을 완전히 커밋한 뒤에야** 비로소 최종 확정 데이터와 메시지 ID를 담은 `done` 이벤트를 내려보낸다. 만약 DB 저장 전에 `done`부터 보내 버리면, 화면에서는 분명 답변을 다 읽었는데 새로고침을 누르는 순간 방금 나눈 대화가 감쪽같이 사라지는 불일치가 생기기 때문이다.
 
 운영 환경의 스트리밍에는 눈에 잘 띄지 않는 복병들도 숨어 있다. 앞단의 리버스 프록시(Nginx 등)가 작은 SSE 조각들을 버퍼에 모아 두었다가 한꺼번에 쏟아 내지 못하도록 `X-Accel-Buffering: no` 헤더와 압축 제외 설정을 명시했고, 외부 AI 서버가 비정상적으로 거대한 스트림을 뿜어 백엔드 메모리를 잠식하지 못하도록 이벤트 1건당 `64KiB`, 전체 응답 `256KiB`의 상한을 걸었다. 또한 전송 큐가 8개를 넘어 밀리기 시작하면 중간 미리보기인 `delta` 조각은 과감히 건너뛰어 마지막 확정 신호인 `done`이 들어갈 자리를 지켰다.
-
-![사용자가 화면을 먼저 닫아 연결이 끊어져도 서버는 답변 저장을 끝까지 마치는 흐름](./img_3.png)
 
 만약 답변이 한창 흘러가는 도중에 사용자가 탭을 닫거나 뒤로 가기를 눌러 브라우저 쪽 SSE 연결이 먼저 끊어지면 어떻게 해야 할까? 이미 AI 서버에 비용을 치르고 생성이 시작된 답변을 버리면, 사용자가 잠시 뒤 채팅방에 다시 들어왔을 때 자기 질문만 덩그러니 남아 있게 된다. 그래서 클라이언트 소켓으로 쓰는 전송 작업만 조용히 멈출 뿐, 업스트림 수신과 최종 DB 저장은 끝까지 완주하도록 수명을 분리했다.
 

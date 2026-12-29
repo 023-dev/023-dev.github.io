@@ -2,7 +2,7 @@
 visible: true
 title: "선착순 쿠폰 5,000장을 열었는데 왜 23,450장이 발급됐을까"
 description: "5,000장 한정 쿠폰이 23,450장 초과 발급되던 동시성 결함을 비관적 락으로 바로잡은 뒤, 정책 캐시·Single-Flight·SWR·매진 조기 차단으로 읽기를 방어하고 비동기 발급과 60초 정기 대사까지 단계별로 확장한 기록이다."
-heroImage: "./overissue-chart.png"
+heroImage: "./thumbnail.png"
 date: 2026-11-12 14:13:20
 tags:
   - 쿠폰
@@ -30,7 +30,59 @@ tags:
 Optional<Coupon> findByIdForUpdate(@Param("couponId") Long couponId);
 ```
 
-![선착순 쿠폰 초과 발급 재현과 비관적 락 적용](./overissue-chart.png)
+<figure class="bv-figure">
+  <div class="bv-header">
+    <p class="bv-title">선착순 5,000장 동시 부하: 카운터 착시와 초과 발급 실측</p>
+    <p class="bv-subtitle">목표 5,000 RPS 동시 요청 시 쿠폰 카운터(issued_quantity)와 실제 보유 쿠폰 행(owned_coupon) 비교</p>
+  </div>
+  <svg class="bv-svg" viewBox="0 0 760 292" role="img" aria-label="5,000장 한정 쿠폰에 동시 부하를 인가했을 때 락 적용 전에는 카운터만 5,000으로 찍히고 실제 보유 쿠폰 행은 23,450장이 초과 발급되었으나, 비관적 락 적용 후 카운터와 발급 행이 모두 5,000장으로 정확히 일치한 막대 차트">
+    <!-- Horizontal grid lines -->
+    <g stroke="var(--bv-grid)" stroke-width="1">
+      <line x1="78" y1="36" x2="724" y2="36" />
+      <line x1="78" y1="74" x2="724" y2="74" />
+      <line x1="78" y1="113" x2="724" y2="113" />
+      <line x1="78" y1="151" x2="724" y2="151" />
+      <line x1="78" y1="228" x2="724" y2="228" />
+    </g>
+    <!-- 5,000 Limit dashed reference line -->
+    <line x1="78" y1="190" x2="724" y2="190" stroke="var(--bv-border-strong)" stroke-width="1.2" stroke-dasharray="4 4" />
+
+    <!-- Y-axis labels -->
+    <g fill="var(--bv-muted)" font-size="11.5" text-anchor="end">
+      <text x="68" y="40">25,000</text>
+      <text x="68" y="78">20,000</text>
+      <text x="68" y="117">15,000</text>
+      <text x="68" y="155">10,000</text>
+      <text x="68" y="194">5,000</text>
+      <text x="68" y="232">0</text>
+    </g>
+
+    <!-- Bar 1: Limit 5,000 -->
+    <rect x="117" y="190" width="102" height="38" rx="5" fill="var(--bv-muted)" opacity="0.35" />
+    <text x="168" y="180" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">5,000장</text>
+    <text x="168" y="252" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">준비된 한도</text>
+    <text x="168" y="270" text-anchor="middle" fill="var(--bv-muted)" font-size="11">예산 목표 수량</text>
+
+    <!-- Bar 2: Counter before lock (5,000 illusion) -->
+    <rect x="273" y="190" width="102" height="38" rx="5" fill="var(--bv-node)" stroke="var(--bv-border-strong)" />
+    <text x="324" y="180" text-anchor="middle" fill="var(--bv-muted)" font-size="12.5" font-weight="600">5,000 (착시)</text>
+    <text x="324" y="252" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">락 적용 전 카운터</text>
+    <text x="324" y="270" text-anchor="middle" fill="var(--bv-muted)" font-size="11">issued_quantity (갱신 손실)</text>
+
+    <!-- Bar 3: Actual rows before lock (23,450 over-issued) -->
+    <rect x="429" y="48" width="102" height="180" rx="6" fill="var(--bv-bad)" />
+    <text x="480" y="36" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="13.5" font-weight="700">23,450장 (4.7×)</text>
+    <text x="480" y="252" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12" font-weight="700">락 적용 전 실제 행</text>
+    <text x="480" y="270" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11">owned_coupon (+18,450 초과)</text>
+
+    <!-- Bar 4: After pessimistic lock (5,000 exact) -->
+    <rect x="585" y="190" width="102" height="38" rx="5" fill="var(--bv-good)" />
+    <text x="636" y="180" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">5,000장 (일치)</text>
+    <text x="636" y="252" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12" font-weight="700">비관적 락 적용 후</text>
+    <text x="636" y="270" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11">카운터 · 발급 행 오차 0</text>
+  </svg>
+  <div class="bv-banner bv-banner--good">정합성 기준선 확보(5,000 : 5,000 일치) 후, 894.7 RPS에 묶인 처리량을 앞단 캐시·게이트와 비동기 큐로 단계별 확장</div>
+</figure>
 
 다시 똑같은 목표 5,000 RPS 부하를 걸자 `issued_quantity`와 `owned_coupon` 행 수는 **5,000 대 5,000**으로 한 치의 오차도 없이 맞아떨어졌다. 하지만 그 대가는 혹독했다. 모든 발급 트랜잭션이 쿠폰 행 하나에 걸린 잠금 앞에 한 줄로 서면서 실제 처리량은 **894.7 RPS**에 갇혔고, 요청의 83%가 타임아웃과 실패로 떨어져 나갔다.[^1]
 
@@ -45,8 +97,6 @@ Optional<Coupon> findByIdForUpdate(@Param("couponId") Long couponId);
 첫 계단은 **Redis Cache-Aside**였다. 정책 조회를 쓰기 트랜잭션 바깥으로 빼내 Redis에 캐싱하자 15,000번 나가던 DB 조회가 1,278번(-91.5%)으로 줄었다. 하지만 1초 TTL이 만료되는 순간마다 수십 개의 요청이 동시에 빈 캐시를 발견하고 한꺼번에 MySQL로 몰려가는 **캐시 스탬피드(Cache Stampede)** 현상이 남았다. 30초 동안 1초짜리 캐시는 서른 번만 만료되는데 DB 조회는 1,278번이나 나갔다는 것이 그 증거였다.
 
 두 번째 계단으로 캐시가 비었을 때 단 한 명만 DB를 읽고 나머지는 잠시 기다렸다 결과를 받아 가는 **Single-Flight**를 얹었다. 서버가 여러 대일 때를 대비해 JVM 로컬 락 대신 Redis 분산 락을 썼고, 캐시 조회와 락 선점 사이의 틈을 없애기 위해 Lua 스크립트 한 번으로 `HIT`·`LOAD`·`WAIT`를 원자적으로 갈랐다.
-
-![캐시 스탬피드 방지: Single-Flight 적용 전후 비교](./single-flight-benchmark.png)
 
 효과는 극적이었다. 1,278번이던 정책 DB 조회가 이론상 최솟값에 가까운 **28번(-97.8%)**으로 줄어들었다. 그런데 예상치 못한 부작용이 함께 찍혔다. 대표로 총대를 메고 DB를 읽으러 간 요청 하나가 지연(실험 조건 100ms)되면 뒤에서 기다리던 수십 개의 요청이 덩달아 발이 묶이면서, **꼬리 지연인 p99 응답 시간이 103.31ms에서 119.64ms로 오히려 나빠진 것**이다.
 
@@ -64,8 +114,6 @@ if acquired then return {'STALE_REFRESH', value, stockState} end
 return {'HIT', value, stockState}
 ```
 
-![Single-Flight vs SWR 로컬 측정 비교](./swr-benchmark.png)
-
 | 측정 지표 (초당 500회 · 30초) | 캐시 없음 | Cache-Aside | Single-Flight | SWR |
 | --- | ---: | ---: | ---: | ---: |
 | **정책 DB 조회 횟수** | 15,000회 | 1,278회 | **28회** | 50회 |
@@ -80,13 +128,63 @@ return {'HIT', value, stockState}
 
 먼저 매진 이후의 폭주를 막기 위해 마지막 재고를 깎는 Lua 스크립트가 그 자리에서 `coupon:{id}:sold_out` 플래그를 함께 세우도록 했고, 각 애플리케이션 서버의 Caffeine 로컬 캐시가 이 매진 신호를 **1초간** 기억하게 만들었다. 발급 요청이 들어오면 정책 캐시조차 거치지 않고 입구에서 곧바로 매진(`400`)을 돌려보낸다.
 
-![정책 조회 우선 vs 매진 신호 우선 비교](./soldout-benchmark.png)
-
 매진된 쿠폰에 15,000건을 쏘아 보니 정책 DB 조회는 60회에서 2회로, p99 지연은 98.66ms에서 29.98ms(로컬 캐시 적중 구간 p99 5.35ms)로 줄어들었다. (다만 매진 검사를 맨 앞단으로 끌어올리면 '이미 발급받은 사용자'나 '기한 만료'보다 '매진' 에러 코드가 먼저 나가게 되므로, 이 오류 우선순위는 프론트엔드와 명시적인 제품 규칙으로 합의해 두어야 한다.)
 
 다음은 악의적이거나 잘못된 번호로 없는 쿠폰 ID를 찌르는 **캐시 침투(Cache Penetration)** 방어였다. 없는 ID는 캐시에 영원히 채워지지 않으니 매번 DB까지 무방비로 뚫린다. 이를 두 겹으로 나눴다. 똑같은 없는 ID를 여러 명이 동시에 두드릴 때는 DB 조회가 정상적으로 '결과 없음'을 확인한 경우에 한해 **2초짜리 짧은 Negative Cache**를 남겨 동시 20명 요청의 DB 조회를 단 1회로 묶었다(DB 타임아웃이나 장애는 절대 캐시하지 않아 복구 후 정상 쿠폰이 막히는 오탐을 피했다). 반대로 공격자가 ID를 1씩 바꿔 가며 100개를 스캔할 때는 Negative Cache가 소용없으므로, 사용자별 Redis 카운터로 **10초당 10건**을 넘기면 즉시 `429 Too Many Requests`로 입구를 닫았다.
 
-![캐시 침투 방어선과 k6 실측 결과](./defense-flow.png)
+<figure class="bv-figure">
+  <div class="bv-header">
+    <p class="bv-title">선착순 쿠폰 앞단 거절 방어선 (매진 로컬 게이트 · 침투 차단 · SWR)</p>
+    <p class="bv-subtitle">거절될 요청을 MySQL에 닿기 전 단계별로 걸러 내 실제 발급 쓰기 경로를 보호합니다.</p>
+  </div>
+  <svg class="bv-svg" viewBox="0 0 760 250" role="img" aria-label="쿠폰 발급 요청이 유입되면 1단계 Caffeine 매진 게이트, 2단계 사용자별 10초 10건 스캔 차단, 3단계 2초 부재 캐시와 SWR 정책 캐시를 거쳐 유효한 요청만 4단계 Redis Lua 원자 차감으로 진입하는 방어 파이프라인">
+    <!-- Gate 1: Sold-out -->
+    <rect x="16" y="14" width="168" height="154" rx="12" fill="var(--bv-group)" stroke="var(--bv-border)" />
+    <text x="100" y="40" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">1. 매진 로컬 게이트</text>
+    <rect x="28" y="54" width="144" height="100" rx="9" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="100" y="80" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="600">Caffeine 1초 캐시</text>
+    <text x="100" y="102" text-anchor="middle" fill="var(--bv-muted)" font-size="11">sold_out 즉시 400 반환</text>
+    <text x="100" y="123" text-anchor="middle" fill="var(--bv-muted)" font-size="11">정책 DB 조회 60 → 2회</text>
+    <text x="100" y="142" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">적중 구간 p99 5.35ms</text>
+
+    <line x1="188" y1="91" x2="200" y2="91" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
+
+    <!-- Gate 2: Scan Rate Limit -->
+    <rect x="204" y="14" width="168" height="154" rx="12" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+    <text x="288" y="40" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="700">2. 무작위 스캔 차단</text>
+    <rect x="216" y="54" width="144" height="100" rx="9" fill="var(--bv-node)" stroke="var(--bv-bad-border)" />
+    <text x="288" y="80" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11.5" font-weight="600">사용자별 10초 10건 한도</text>
+    <text x="288" y="102" text-anchor="middle" fill="var(--bv-muted)" font-size="11">연속 없는 ID 스캔 시</text>
+    <text x="288" y="123" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11">즉시 429 조기 거절</text>
+    <text x="288" y="142" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">100개 스캔 중 90건 차단</text>
+
+    <line x1="376" y1="91" x2="388" y2="91" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
+
+    <!-- Gate 3: Negative + SWR -->
+    <rect x="392" y="14" width="168" height="154" rx="12" fill="var(--bv-group)" stroke="var(--bv-border)" />
+    <text x="476" y="40" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">3. 부재 · SWR 캐시</text>
+    <rect x="404" y="54" width="144" height="100" rx="9" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="476" y="80" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="600">없는 ID 2초 부재 캐시</text>
+    <text x="476" y="102" text-anchor="middle" fill="var(--bv-muted)" font-size="11">정상 미존재 확인 시에만</text>
+    <text x="476" y="123" text-anchor="middle" fill="var(--bv-muted)" font-size="11">정책 SWR 백그라운드 갱신</text>
+    <text x="476" y="142" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">꼬리 지연 p99 6.12ms</text>
+
+    <line x1="564" y1="91" x2="576" y2="91" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
+
+    <!-- Gate 4: Valid Issuance -->
+    <rect x="580" y="14" width="164" height="154" rx="12" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+    <text x="662" y="40" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">4. 유효 요청 접수</text>
+    <rect x="592" y="54" width="140" height="100" rx="9" fill="var(--bv-node)" stroke="var(--bv-good-border)" />
+    <text x="662" y="80" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11.5" font-weight="600">Redis Lua 원자 차감</text>
+    <text x="662" y="102" text-anchor="middle" fill="var(--bv-muted)" font-size="11">중복 확인 + 재고 차감</text>
+    <text x="662" y="123" text-anchor="middle" fill="var(--bv-muted)" font-size="11">실패 시 수동 보상 복구</text>
+    <text x="662" y="142" text-anchor="middle" fill="var(--bv-good-ink)" font-size="10.5">202 Accepted 즉시 반환</text>
+
+    <!-- Bottom Guard Note -->
+    <rect x="16" y="186" width="728" height="48" rx="10" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+    <text x="380" y="215" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12" font-weight="600">Blocked · 오픈 전 연타·매진 후 폭주·없는 ID 침투 요청을 모두 앞단에서 차단해 MySQL 커넥션과 행 락 보호</text>
+  </svg>
+</figure>
 
 ## 워커를 네 개로 늘렸더니 오히려 응답이 느려진 역설
 
@@ -94,21 +192,13 @@ return {'HIT', value, stockState}
 
 접수 단계에서는 단일 Lua 스크립트가 중복 발급 여부 확인(`SISMEMBER`), 재고 차감(`DECR`), 예약자 등록(`SADD`), 매진 표시(`SET NX`), 큐 적재를 한 호흡에 처리한다. 여기서 주의할 점은 **Redis Lua 스크립트는 관계형 DB 트랜잭션처럼 중간에 실패했다고 앞선 쓰기를 알아서 롤백해 주지 않는다**는 사실이다. 따라서 스크립트 뒤쪽 단계가 실패하면 앞서 깎았던 재고와 예약 집합을 `INCR`·`SREM`으로 직접 되돌리는 수동 보상 로직을 반드시 짝지어 넣어야 정합성이 깨지지 않는다.
 
-먼저 Redis Streams 기반으로 비동기 파이프라인을 꾸려 초당 5,000건 부하를 다시 걸어 보았다.
-
-![동기 발급 vs Redis Streams 로컬 벤치마크](./streams-benchmark.png)
-
-동기 발급에서 9.50초까지 밀리던 전체 응답 p99가 **2.66초(-72%)**로 줄어들었고, 발급된 쿠폰 수도 5,000장으로 정확히 일치했다. 그런데 큐에 쌓인 예약 건들을 더 빨리 비워 보려고 백그라운드 워커 수를 1개에서 2개, 다시 4개로 늘려 실험하던 중 아주 흥미로운 역설과 마주쳤다.
+먼저 Redis Streams 기반으로 비동기 파이프라인을 꾸려 초당 5,000건 부하를 다시 걸어 보았다. 동기 발급에서 9.50초까지 밀리던 전체 응답 p99가 **2.66초(-72%)**로 줄어들었고, 발급된 쿠폰 수도 5,000장으로 정확히 일치했다. 그런데 큐에 쌓인 예약 건들을 더 빨리 비워 보려고 백그라운드 워커 수를 1개에서 2개, 다시 4개로 늘려 실험하던 중 아주 흥미로운 역설과 마주쳤다.
 
 워커가 1개일 때 23.22초 걸리던 큐 해소 시간은 워커를 2개로 늘리자 8.95초로 시원하게 줄었다. 그 기세로 **워커를 4개로 늘렸더니, 갑자기 API p99가 40.71ms에서 1,306.55ms로 30배 넘게 폭등**해 버렸다. MySQL 내부 지표를 열어 보니 원인이 선명하게 찍혀 있었다. 네 개의 워커가 동시에 **단 하나의 쿠폰 행(`coupon.id = 1`)의 `issued_quantity`를 올리려고 달려들면서 InnoDB 행 락 대기가 7,089회(누적 대기 30,088ms)**나 폭발한 것이다. 대조군으로 똑같은 워커 4개에게 서로 다른 쿠폰 4종을 나눠 처리하게 하자 행 락 대기 시간은 즉시 91%(2,734ms)나 사라졌다.
 
 > 비동기 파이프라인의 처리량은 큐가 아니라, 큐 뒤에서 데이터베이스에 쓰는 모양이 결정한다.
 
-무작정 컨슈머 스레드를 늘리는 것이 능사가 아니라는 사실을 숫자로 확인한 뒤, 메시지 유실 복구와 운영 도구를 체계화하기 위해 전송 계층을 **Kafka**로 옮겼다.
-
-![Kafka 기반 쿠폰 비동기 발급 흐름](./kafka-flow.png)
-
-컨슈머(`CouponIssueKafkaConsumer`)는 MySQL 저장 트랜잭션이 완전히 커밋된 뒤에만 레코드 단위로 오프셋을 확정(`ackMode = "RECORD"`)하고, 재전달된 메시지는 유니크 제약과 발급 이력으로 멱등하게 걸러 낸다. 재시도를 모두 소진하고도 실패한 메시지는 증발시키지 않고 데드 레터 토픽(`DLT`)과 `issuance_dlt_log` 테이블에 원문과 예외 원인을 박제해 두어, 장애 원인을 고친 뒤 운영자가 관리자 API로 최대 100건씩 안전하게 선별 재발행할 수 있는 퇴로를 마련했다.
+무작정 컨슈머 스레드를 늘리는 것이 능사가 아니라는 사실을 숫자로 확인한 뒤, 메시지 유실 복구와 운영 도구를 체계화하기 위해 전송 계층을 **Kafka**로 옮겼다. 컨슈머(`CouponIssueKafkaConsumer`)는 MySQL 저장 트랜잭션이 완전히 커밋된 뒤에만 레코드 단위로 오프셋을 확정(`ackMode = "RECORD"`)하고, 재전달된 메시지는 유니크 제약과 발급 이력으로 멱등하게 걸러 낸다. 재시도를 모두 소진하고도 실패한 메시지는 증발시키지 않고 데드 레터 토픽(`DLT`)과 `issuance_dlt_log` 테이블에 원문과 예외 원인을 박제해 두어, 장애 원인을 고친 뒤 운영자가 관리자 API로 최대 100건씩 안전하게 선별 재발행할 수 있는 퇴로를 마련했다.
 
 ## 두 저장소가 어긋났을 때 섣불리 덮어쓰지 않는 이유
 
@@ -116,7 +206,63 @@ return {'HIT', value, stockState}
 
 이때 흔히 유혹을 느끼는 해법은 배치를 돌려 두 숫자가 다를 때마다 DB 기준으로 Redis 재고를 자동 덮어쓰기하는 것이다. 하지만 비동기 파이프라인에서 **섣부른 자동 복구는 곧 과발급 사고**로 직결된다. 아직 큐(Kafka) 안에서 날아가고 있는 정상 예약 메시지가 50건 있다면, 그 순간에는 Redis 잔량과 DB 발급 수량이 50만큼 차이나는 것이 지극히 정상이기 때문이다. 그 차이를 유실로 착각해 Redis 재고를 50장 다시 채워 넣는 순간 5,050장이 발급된다.
 
-![쿠폰 재고 읽기 전용 대사 판정 흐름](./reconciliation-flow.png)
+<figure class="bv-figure">
+  <div class="bv-header">
+    <p class="bv-title">Kafka 비동기 발급 파이프라인과 60초 읽기 전용 대사(Reconciliation)</p>
+    <p class="bv-subtitle">접수(Redis)와 영속화(MySQL)를 분리하고, 섣부른 자동 덮어쓰기 대신 판정식으로 처리 지연과 실제 어긋남(DRIFT)을 가려냅니다.</p>
+  </div>
+  <svg class="bv-svg" viewBox="0 0 760 306" role="img" aria-label="Redis Lua 접수부터 Kafka 발행·소비, MySQL 커밋 후 오프셋 확정 및 실패 시 DLT 격리로 이어지는 비동기 발급 흐름과, 60초마다 MySQL 집계와 Redis 원본 MGET을 대조해 정상 PENDING과 실제 DRIFT를 판별하는 읽기 전용 대사 다이어그램">
+    <!-- Top Group: Kafka Async Pipeline -->
+    <rect x="18" y="14" width="724" height="128" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+    <text x="36" y="38" fill="var(--bv-muted)" font-size="12" font-weight="600">비동기 발급 및 실패 격리 경로 (단일 쿠폰 행 락 경합 통제 · 재처리 퇴로 확보)</text>
+
+    <rect x="36" y="52" width="156" height="74" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="114" y="81" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">1. Redis Lua 접수</text>
+    <text x="114" y="101" text-anchor="middle" fill="var(--bv-muted)" font-size="11">원자 차감 · 202 반환</text>
+
+    <line x1="196" y1="89" x2="208" y2="89" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
+
+    <rect x="212" y="52" width="156" height="74" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="290" y="81" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">2. Kafka 발행·소비</text>
+    <text x="290" y="101" text-anchor="middle" fill="var(--bv-muted)" font-size="11">워커 동시성 · 락 제어</text>
+
+    <line x1="372" y1="89" x2="384" y2="89" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
+
+    <rect x="388" y="52" width="164" height="74" rx="10" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+    <text x="470" y="81" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12" font-weight="700">3. MySQL 커밋 후 ACK</text>
+    <text x="470" y="101" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11">유니크 제약 멱등 확정</text>
+
+    <line x1="556" y1="89" x2="568" y2="89" stroke="var(--bv-bad)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
+
+    <rect x="572" y="52" width="154" height="74" rx="10" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+    <text x="649" y="81" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12" font-weight="600">4. 실패 시 DLT 격리</text>
+    <text x="649" y="101" text-anchor="middle" fill="var(--bv-muted)" font-size="11">최대 100건 선별 재발행</text>
+
+    <!-- Bottom Group: 60s Read-Only Reconciliation -->
+    <rect x="18" y="158" width="724" height="134" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+    <text x="36" y="182" fill="var(--bv-muted)" font-size="12" font-weight="600">60초 정기 읽기 전용 대사 (비동기 비행 중 메시지를 유실로 오판해 과발급하는 자동 덮어쓰기 방지)</text>
+
+    <rect x="36" y="196" width="206" height="78" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="139" y="222" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">MySQL 집계 + Redis MGET</text>
+    <text x="139" y="241" text-anchor="middle" fill="var(--bv-muted)" font-size="11">Caffeine 로컬 캐시 우회</text>
+    <text x="139" y="258" text-anchor="middle" fill="var(--bv-muted)" font-size="11">원본 잔량 · sold_out 대조</text>
+
+    <line x1="246" y1="235" x2="258" y2="235" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
+
+    <rect x="262" y="196" width="256" height="78" rx="10" fill="var(--bv-node)" stroke="var(--bv-border-strong)" />
+    <text x="390" y="222" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="700">대사 판정 등식</text>
+    <text x="390" y="242" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="500">총량 - DB확정 - 처리중 - Redis = 0</text>
+    <text x="390" y="260" text-anchor="middle" fill="var(--bv-muted)" font-size="11">정상 큐 대기분과 실제 누락 분리</text>
+
+    <line x1="522" y1="235" x2="534" y2="235" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
+
+    <rect x="538" y="196" width="188" height="35" rx="8" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+    <text x="632" y="218" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11.5" font-weight="600">PENDING · 큐 처리 중 (정상)</text>
+
+    <rect x="538" y="239" width="188" height="35" rx="8" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+    <text x="632" y="261" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11.5" font-weight="600">DRIFT · 누락 · 유령 매진 경보</text>
+  </svg>
+</figure>
 
 그래서 우리는 값을 함부로 고치는 대신, **왜 숫자가 다른지를 정확히 판별해 알려 주는 읽기 전용 정기 대사(Reconciliation)**를 60초 주기로 돌리는 길을 택했다. MySQL에서는 단일 집계 쿼리로 총수량과 실제 발급 행 수를 읽고, Redis에서는 로컬 Caffeine 캐시를 우회해 `MGET`으로 원본 재고와 매진 키를 직접 읽어 온 뒤 다음 등식에 대입한다.
 

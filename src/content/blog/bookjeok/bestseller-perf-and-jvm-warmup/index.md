@@ -23,7 +23,55 @@ tags:
 
 초당 200건이라는 가벼운 부하만 걸었는데도 p95 응답 시간이 831ms까지 치솟았다. 슬로 쿼리와 실행 계획을 열어 보니 정작 발목을 잡은 곳은 상품이나 도서 본문 테이블이 아니었다. 상세 화면 한구석에 '이 책에 적용 가능한 쿠폰'을 보여 주려고 함께 조회하던 `coupon_target` 테이블이 매 요청마다 풀스캔을 돌고 있었다.
 
-![베스트셀러 상품 상세 조회: 계층별 병목 제거 추이](./bottleneck-progression.png)
+<figure class="bv-figure">
+  <div class="bv-header">
+    <p class="bv-title">단일 핫키 상품 상세 조회: 계층별 병목 제거에 따른 처리량 추이</p>
+    <p class="bv-subtitle">3 vCPU 제한 · 상품 100만 건 로컬 환경 단계별 k6 부하 실측 (TPS, 높을수록 좋음)</p>
+  </div>
+  <svg class="bv-svg" viewBox="0 0 760 296" role="img" aria-label="단일 인기 상품 핫키 부하에서 복합 인덱스만 있을 때 482 TPS에 머물던 처리량이 Redis 캐시 적용 시 1,377 TPS, L1 Caffeine 1초 캐시 적용 시 3,969 TPS, 재고 분리 및 필터·락·로깅 최적화 후 14,826 TPS까지 30.7배 상승한 막대 차트">
+    <!-- Horizontal grid lines -->
+    <g stroke="var(--bv-grid)" stroke-width="1">
+      <line x1="76" y1="34" x2="724" y2="34" />
+      <line x1="76" y1="84" x2="724" y2="84" />
+      <line x1="76" y1="134" x2="724" y2="134" />
+      <line x1="76" y1="184" x2="724" y2="184" />
+      <line x1="76" y1="234" x2="724" y2="234" />
+    </g>
+    <!-- Y-axis labels -->
+    <g fill="var(--bv-muted)" font-size="11.5" text-anchor="end">
+      <text x="66" y="38">16,000</text>
+      <text x="66" y="88">12,000</text>
+      <text x="66" y="138">8,000</text>
+      <text x="66" y="188">4,000</text>
+      <text x="66" y="238">0</text>
+    </g>
+
+    <!-- Bar 1: 482 TPS -->
+    <rect x="118" y="226" width="96" height="8" rx="3" fill="var(--bv-bad)" />
+    <text x="166" y="216" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="700">482 TPS</text>
+    <text x="166" y="256" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">1. 복합 인덱스</text>
+    <text x="166" y="274" text-anchor="middle" fill="var(--bv-muted)" font-size="11">DB 커넥션 풀 고갈</text>
+
+    <!-- Bar 2: 1,377 TPS -->
+    <rect x="274" y="217" width="96" height="17" rx="4" fill="var(--bv-muted)" opacity="0.45" />
+    <text x="322" y="207" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">1,377 TPS</text>
+    <text x="322" y="256" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">2. + Redis 1분 캐시</text>
+    <text x="322" y="274" text-anchor="middle" fill="var(--bv-muted)" font-size="11">소켓 왕복 CPU 병목</text>
+
+    <!-- Bar 3: 3,969 TPS -->
+    <rect x="430" y="184" width="96" height="50" rx="5" fill="var(--bv-good)" opacity="0.42" />
+    <text x="478" y="174" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">3,969 TPS</text>
+    <text x="478" y="256" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">3. + L1 Caffeine 1초</text>
+    <text x="478" y="274" text-anchor="middle" fill="var(--bv-muted)" font-size="11">요청당 CPU -66%</text>
+
+    <!-- Bar 4: 14,826 TPS -->
+    <rect x="586" y="49" width="96" height="185" rx="6" fill="var(--bv-good)" />
+    <text x="634" y="37" text-anchor="middle" fill="var(--bv-good-ink)" font-size="13.5" font-weight="700">14,826 TPS (30.7×)</text>
+    <text x="634" y="256" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12" font-weight="700">4. + 재고 분리·락 제거</text>
+    <text x="634" y="274" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11">20초 피크 실패 0%</text>
+  </svg>
+  <div class="bv-banner bv-banner--good">100초 연속 부하 12,134 TPS (121만 건 실패 0%) · 요청당 CPU 시간 1,511µs → 239µs (-84%)</div>
+</figure>
 
 조회 조건인 `(target_type, target_id, deleted_at)` 순서에 맞춰 복합 인덱스를 하나 걸어 주자 스캔 행 수가 1,000행에서 1행으로 줄어들며 p95 응답 시간은 **831ms에서 19ms(-98%)**로 뚝 떨어졌다.
 
@@ -46,7 +94,59 @@ Redis 앞단에 최종 활성 쿠폰 ID 목록을 딱 **1초**(최대 10,000건)
 
 책의 제목, 저자, 소개글은 한 번 등록되면 거의 바뀌지 않는 정적인 데이터다. 반면 **남은 재고 수량(`stockQuantity`)은 누군가 주문할 때마다 실시간으로 바뀐다.** 이 둘을 하나의 JSON 응답에 묶어 놓으면, 변하지 않는 책 소개글까지 실시간 재고의 짧은 수명에 발목이 잡혀 캐시를 길게 가져갈 수 없다. 그래서 프론트엔드가 재고만 별도 경량 API(`/stock`)로 읽도록 먼저 배포해 하위 호환을 맞춘 뒤, 상품 상세 본문에서 재고 필드를 완전히 덜어냈다.
 
-![최종 상품 상세 조회 파이프라인과 2계층 캐시 구조](./layered-cache-architecture.png)
+<figure class="bv-figure">
+  <div class="bv-header">
+    <p class="bv-title">최종 상품 상세 조회 파이프라인과 2계층 캐시 구조</p>
+    <p class="bv-subtitle">변동이 잦은 재고는 경량 경로로 분리하고, 핫키 조회는 L1 로컬 메모리(1초)에서 흡수해 네트워크·DB 왕복을 걷어냅니다.</p>
+  </div>
+  <svg class="bv-svg" viewBox="0 0 760 252" role="img" aria-label="서블릿 필터·JVM 계층에서 L1 Caffeine 1초 로컬 캐시, L2 Redis 공유 캐시, MySQL 원본까지 이어지는 4단계 조회 파이프라인과 실시간 재고 API 분리 구조">
+    <!-- Stage 1 -->
+    <rect x="16" y="14" width="168" height="156" rx="12" fill="var(--bv-group)" stroke="var(--bv-border)" />
+    <text x="100" y="40" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">1. 필터 · JVM 계층</text>
+    <rect x="28" y="54" width="144" height="102" rx="9" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="100" y="80" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="500">ThreadLocalRandom ID</text>
+    <text x="100" y="103" text-anchor="middle" fill="var(--bv-muted)" font-size="11">Async 로깅 (오류·지연만)</text>
+    <text x="100" y="125" text-anchor="middle" fill="var(--bv-muted)" font-size="11">필터 세부 메트릭 비활성</text>
+    <text x="100" y="144" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">Compact Object Headers</text>
+
+    <line x1="188" y1="92" x2="200" y2="92" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
+
+    <!-- Stage 2: L1 Caffeine -->
+    <rect x="204" y="14" width="168" height="156" rx="12" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+    <text x="288" y="40" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">2. L1 Caffeine (1초)</text>
+    <rect x="216" y="54" width="144" height="102" rx="9" fill="var(--bv-node)" stroke="var(--bv-good-border)" />
+    <text x="288" y="80" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11.5" font-weight="600">상품 상세 · 쿠폰 ID</text>
+    <text x="288" y="103" text-anchor="middle" fill="var(--bv-muted)" font-size="11">프로세스 내 Single-Flight</text>
+    <text x="288" y="125" text-anchor="middle" fill="var(--bv-muted)" font-size="11">핫키 소켓·역직렬화 제거</text>
+    <text x="288" y="144" text-anchor="middle" fill="var(--bv-good-ink)" font-size="10.5">만료 시 최대 1회/초 통과</text>
+
+    <line x1="376" y1="92" x2="388" y2="92" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
+
+    <!-- Stage 3: L2 Redis -->
+    <rect x="392" y="14" width="168" height="156" rx="12" fill="var(--bv-group)" stroke="var(--bv-border)" />
+    <text x="476" y="40" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">3. L2 Redis (공유)</text>
+    <rect x="404" y="54" width="144" height="102" rx="9" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="476" y="80" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="500">상품 상세 (24시간)</text>
+    <text x="476" y="103" text-anchor="middle" fill="var(--bv-muted)" font-size="11">쿠폰 대상 목록 (1분)</text>
+    <text x="476" y="125" text-anchor="middle" fill="var(--bv-muted)" font-size="11">비활성화 시 즉시 무효화</text>
+    <text x="476" y="144" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">장애 시 조용히 DB 폴백</text>
+
+    <line x1="564" y1="92" x2="576" y2="92" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
+
+    <!-- Stage 4: MySQL -->
+    <rect x="580" y="14" width="164" height="156" rx="12" fill="var(--bv-group)" stroke="var(--bv-border)" />
+    <text x="662" y="40" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">4. MySQL (원본)</text>
+    <rect x="592" y="54" width="140" height="102" rx="9" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="662" y="80" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="500">쿠폰 대상 복합 인덱스</text>
+    <text x="662" y="103" text-anchor="middle" fill="var(--bv-muted)" font-size="11">스캔 1,000행 → 1행</text>
+    <text x="662" y="125" text-anchor="middle" fill="var(--bv-muted)" font-size="11">SELECT 17.5만 → 14회</text>
+    <text x="662" y="144" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">캐시 미스 시에만 접근</text>
+
+    <!-- Bottom Separation Note -->
+    <rect x="16" y="188" width="728" height="48" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="380" y="217" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="500">변화 속도 분리 · 실시간 재고(stockQuantity)는 상세 본문에서 제거해 경량 /stock API와 주문 시점 DB 검증으로 격리</text>
+  </svg>
+</figure>
 
 동시에 24시간짜리 Redis 캐시만 바라보던 상품 상세 본문 앞단에도 쿠폰과 똑같이 **1초 TTL의 Caffeine 로컬 캐시**를 얹어 2계층 캐시(L1 Caffeine 1초 → L2 Redis 24시간 → MySQL)를 완성했다. 초당 수천 건씩 쏟아지는 핫키 요청에서 JSON 역직렬화와 루프백 네트워크 비용마저 걷어내자 초당 5,000건 기준 요청당 CPU 시간은 356µs에서 241µs로 한 번 더 줄었다.
 
@@ -99,13 +199,49 @@ private static String resolveRequestId(final HttpServletRequest request) {
 
 그래서 모든 빈이 준비된 가장 마지막 순서(`ApplicationRunner`, `Ordered.LOWEST_PRECEDENCE`)에 자기 자신의 로컬 루프백(`127.0.0.1`)으로 **실제 HTTP GET 요청 2,000건(동시성 10, 공개 조회 API 7종)**을 직접 쏘는 `AppWarmupRunner`를 만들었다.
 
-![기동 직후 자체 HTTP 웜업과 레디니스 게이트 동작 흐름](./warmup-readiness-flow.png)
+<figure class="bv-figure">
+  <div class="bv-header">
+    <p class="bv-title">기동 직후 자체 HTTP 웜업과 Readiness 트래픽 게이트</p>
+    <p class="bv-subtitle">ApplicationRunner가 끝날 때까지 Readiness가 열리지 않는 Spring Boot 생명주기로 예열 전 트래픽 유입을 차단합니다.</p>
+  </div>
+  <svg class="bv-svg" viewBox="0 0 760 218" role="img" aria-label="컨테이너 기동 중에는 Readiness 503으로 외부 트래픽을 막고, AppWarmupRunner가 로컬 루프백으로 HTTP 2,000건을 쏘아 서블릿부터 직렬화까지 예열한 뒤에만 Readiness 200 UP으로 트래픽을 개방하는 흐름도">
+    <!-- Step 1 -->
+    <rect x="16" y="14" width="220" height="134" rx="14" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+    <text x="126" y="42" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="700">1. 기동 · 외부 트래픽 차단</text>
+    <rect x="30" y="56" width="192" height="76" rx="10" fill="var(--bv-node)" stroke="var(--bv-bad-border)" />
+    <text x="126" y="80" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="600">AOT Cache 기동 (13.5s → 8.7s)</text>
+    <text x="126" y="100" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11.5" font-weight="600">/health/readiness → 503</text>
+    <text x="126" y="118" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">로드 밸런서 라우팅 대기</text>
+
+    <line x1="242" y1="81" x2="262" y2="81" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+
+    <!-- Step 2 -->
+    <rect x="268" y="14" width="224" height="134" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+    <text x="380" y="42" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">2. AppWarmupRunner 예열</text>
+    <rect x="282" y="56" width="196" height="76" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="380" y="80" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="600">127.0.0.1 루프백 HTTP 2,000건</text>
+    <text x="380" y="100" text-anchor="middle" fill="var(--bv-muted)" font-size="11">공개 조회 API 7종 · 동시성 10</text>
+    <text x="380" y="118" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">Tomcat ~ 필터 ~ Jackson ~ JPA 예열</text>
+
+    <line x1="498" y1="81" x2="518" y2="81" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+
+    <!-- Step 3 -->
+    <rect x="524" y="14" width="220" height="134" rx="14" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+    <text x="634" y="42" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">3. Readiness 개방 · 투입</text>
+    <rect x="538" y="56" width="192" height="76" rx="10" fill="var(--bv-node)" stroke="var(--bv-good-border)" />
+    <text x="634" y="80" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11.5" font-weight="700">/health/readiness → 200 UP</text>
+    <text x="634" y="100" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="600">첫 10초 p95 2,556ms → 33.0ms</text>
+    <text x="634" y="118" text-anchor="middle" fill="var(--bv-good-ink)" font-size="10.5">200ms 초과 · 누락 요청 0.0%</text>
+
+    <!-- Bottom Guard -->
+    <rect x="16" y="164" width="728" height="42" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="380" y="190" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5" font-weight="500">기동 보호 안전장치 · 상대 경로만 허용(SSRF 차단) · 단건 2초 / 전체 15초 타임아웃 · 본문 즉시 폐기 및 기동 실패 격리</text>
+  </svg>
+</figure>
 
 여기서 Spring Boot의 기본 생명주기가 아주 깔끔한 선물을 주었다. Spring Boot는 등록된 모든 `ApplicationRunner`의 실행이 끝나야 비로소 애플리케이션 상태를 `ReadinessState.ACCEPTING_TRAFFIC`으로 바꾼다. 덕분에 별도의 커스텀 상태 플래그를 하나도 만들지 않았는데도, **자체 웜업이 도는 동안에는 `/actuator/health/readiness`가 자동으로 `503 OUT_OF_SERVICE`를 내려 로드 밸런서의 트래픽 유입을 막아 주고**, 2,000건의 예열이 끝나는 즉시 `200 UP`으로 문을 열어 주었다.
 
 물론 예열 로직이 운영 배포의 시한폭탄이 되지 않도록 안전핀도 겹겹이 꽂았다. 상대 경로(`/`로 시작하고 `//`는 거부)만 허용해 SSRF 여지를 없앴고, 단건 타임아웃 2초와 전체 웜업 상한 15초를 걸어 예열 대상 API에 문제가 있더라도 서버 기동 자체가 영원히 멈추지 않게 격리했다. 응답 본문도 메모리에 담지 않고 `OutputStream.nullOutputStream()`으로 즉시 비워 예열 도중 불필요한 가비지가 쌓이지 않게 했다.
-
-![JVM 자체 HTTP 웜업 · AOT Cache 교차 측정 요약 (10회 중앙값)](./warmup-benchmark.png)
 
 ![앱 웜업 + AOT Cache 비교 Grafana 대시보드 (10회 중앙값)](./grafana-app-warmup-aot.png)
 
