@@ -1,7 +1,7 @@
 ---
 visible: true
-title: "멀티 인스턴스 SSE 실시간 알림 누락 막기: DB 커밋 후 발행, Redis Pub/Sub, 재구독 동기화 설계기"
-description: "단일 서버 SSE 전달이 멀티 인스턴스 환경에서 알림을 누락하는 문제를 @TransactionalEventListener(AFTER_COMMIT) + Redis Pub/Sub fan-out과 재구독 시 목록 재조회(sync_required) 신호로 해결한 기록입니다."
+title: "서버를 두 대로 늘리자 절반씩 사라지던 실시간 알림 붙잡기"
+description: "멀티 인스턴스 환경에서 SSE 알림이 증발하고 롤백 시 유령 알림이 새어 나가던 문제를 AFTER_COMMIT 발행, Redis Pub/Sub 팬아웃, 재구독 동기화(sync_required) 신호로 해결한 기록이다."
 heroImage: "./thumbnail.png"
 date: 2026-12-02 08:58:02
 tags:
@@ -12,57 +12,44 @@ tags:
   - 분산시스템
 ---
 
-로컬에서는 멀쩡히 도착하던 실시간 알림이 서버를 2대로 늘리는 순간 절반씩 사라진다면 어디부터 의심해야 할까요? 알림을 저장한 서버와 사용자가 SSE 연결을 맺고 있는 서버가 서로 다르면, 단일 서버 메모리 맵만 조회하는 구조에서는 알림이 조용히 증발합니다.
+로컬 개발 환경에서는 한 번도 빠짐없이 도착하던 실시간 알림이 서버를 두 대로 늘리는 순간 절반씩 감쪽같이 사라진다면 어디부터 의심해야 할까? 에러 로그조차 한 줄 남지 않는다. 원인은 의외로 단순한 곳에 있다. 알림을 생성해 DB에 저장한 서버와 사용자가 실시간 연결을 맺고 기다리는 서버가 더 이상 같은 기계가 아니기 때문이다.
 
-이 글에서는 멀티 인스턴스 환경의 SSE 알림 누락과 롤백 유령 알림 문제를 **DB 커밋 후 알림 ID 발행 + Redis Pub/Sub fan-out + 재구독 시 목록 재조회(`sync_required`) 신호**로 풀어낸 과정을 정리합니다. 먼저 단일 서버 기준의 SSE 생명주기와 트랜잭션 경계를 검증한 뒤, 로컬 전달 경로를 Redis Pub/Sub으로 교체해 멀티 인스턴스 환경으로 확장했습니다.
+주기적으로 목록 API를 두드리던 숏 폴링(Short Polling)을 걷어내고 SSE(Server-Sent Events) 기반 실시간 알림으로 전환하면서, 우리는 단일 서버에서는 보이지 않던 두 개의 경계와 마주했다. 하나는 **트랜잭션이 롤백될 때 새어 나가는 유령 알림**이었고, 다른 하나는 **서버가 여러 대일 때 끊어지는 메모리 경계**였다.
 
----
+## 서버가 두 대가 되는 순간 알림이 증발하는 이유
 
-## 멀티 인스턴스에서 왜 실시간 알림이 사라지는가
+처음 SSE를 붙일 때 가장 저지르기 쉬운 실수는 알림 엔티티를 `save()` 한 바로 다음 줄에서 곧장 연결된 클라이언트에게 이벤트를 밀어 넣는 것이다. 얼핏 자연스러워 보이지만, 만약 알림을 만든 뒤 같은 트랜잭션의 뒤쪽 로직에서 예외가 터져 전체 트랜잭션이 롤백되면 어떻게 될까? 클라이언트의 화면에는 이미 알림 배지가 떴는데, 정작 알림함을 열어 보면 DB에는 아무 데이터도 없는 유령 알림이 만들어진다.
 
-기존 알림 조회는 클라이언트가 주기적으로 목록 API를 호출하는 숏 폴링 방식이었습니다. 이를 실시간 SSE(Server-Sent Events)로 전환할 때 두 가지 구조적 문제를 먼저 풀어야 했습니다.
+두 번째 문제는 수평 확장과 함께 찾아온다. SSE 연결 객체인 `SseEmitter`는 네트워크 소켓을 붙잡고 있는 인메모리 상태라서 데이터베이스나 외부 캐시에 직렬화해 넣어 둘 수 없다. 사용자 A의 브라우저가 로드 밸런서를 거쳐 1번 서버와 SSE 연결을 맺고 있는데, 주문 결제나 재고 임박 이벤트는 2번 서버에서 처리되었다고 해 보자. 2번 서버가 자기 메모리의 `ConcurrentHashMap`을 아무리 뒤져 봐도 사용자 A의 연결은 존재하지 않으니 알림은 그 자리에서 조용히 증발한다.
 
-1. **롤백된 트랜잭션의 유령 알림**: `CreateNotificationUseCase`가 DB에 알림을 저장하자마자 바로 SSE로 밀어 넣으면, 뒤이어 같은 트랜잭션이 롤백됐을 때 클라이언트는 DB에 존재하지 않는 알림을 받게 됩니다.
-2. **인스턴스 간 연결 불일치**: 서버가 2대 이상으로 늘어나면 문제가 커집니다. 사용자 A는 인스턴스 1에 SSE 연결을 유지하고 있는데, 주문 결제나 재고 임박 이벤트가 인스턴스 2에서 알림을 생성하면 인스턴스 2의 메모리에는 사용자 A의 `SseEmitter`가 없습니다. 단일 서버 메모리 맵(`ConcurrentHashMap`)만 조회해서는 다른 서버에 붙은 사용자에게 알림을 전달할 수 없습니다.
+결국 멀티 인스턴스에서도 흔들리지 않는 실시간 알림을 만들려면 먼저 단일 서버 안에서 **언제 무엇을 흘려보내고 끊어진 소켓을 어떻게 치울 것인지**부터 단단히 고정한 뒤, 서버와 서버 사이를 잇는 방송 경로를 얹어야 했다.
 
----
+## 알림 본문 대신 식별자 하나만 흘려보내기
 
-## 단일 서버 SSE 생명주기와 커밋 경계 고정
-
-멀티 인스턴스 메시징을 얹기 전에, 먼저 단일 서버에서 **SSE 연결 관리·하트비트·트랜잭션 커밋 경계**가 정확히 동작하는지 분리해 검증했습니다.
-
-### 페이로드 대신 `notificationId`만 보내는 이유
-
-알림 생성 시 `CreateNotificationUseCase`는 알림을 저장하고 스프링 이벤트(`NotificationCreatedEvent(userId, id)`)를 발행합니다.
+멀티 인스턴스 브로커를 붙이기 전에 먼저 결정한 원칙은 SSE 스트림에 알림의 제목이나 본문 전체를 싣지 않는다는 점이었다.
 
 ```java
-// src/main/java/com/book/core/notification/application/usecase/CreateNotificationUseCase.java (PR #618)
 @Transactional
 public Long execute(final CreateNotificationCommand command) {
-    final Long id = notificationRepository.save(new Notification(command.userId(), command.title(), command.body())).id();
+    final Long id = notificationRepository.save(
+        new Notification(command.userId(), command.title(), command.body())
+    ).id();
     eventPublisher.publishEvent(new NotificationCreatedEvent(command.userId(), id));
     return id;
 }
 ```
 
-SSE 이벤트에는 제목이나 본문 전체를 싣지 않고 **`notificationId`만 전송**합니다.
+알림이 저장되면 애플리케이션 내부 이벤트에는 오직 `userId`와 `notificationId` 두 값만 담는다. 그리고 최종적으로 브라우저에 닿는 SSE 이벤트 역시 본문 없이 식별자만 전달한다.
 
-- 브로드캐스트 채널(추후 Redis Pub/Sub)에 민감한 본문이나 긴 페이로드를 태우지 않아도 됩니다.
-- 클라이언트는 `notificationId` 신호를 받으면 기존 인증된 목록 API를 호출해 최신 상태(읽음 여부 포함)를 단일 진실 원천(DB)에서 다시 가져옵니다.
+> 실시간 채널은 가벼운 깨우기 신호만 나르고, 데이터의 단일 진실 원천은 데이터베이스에 남겨 둔다.
 
-### `SseEmitter` 연결 정리와 Heartbeat
+이렇게 역할을 나누면 두 가지 이점이 생긴다. 첫째로 뒤이어 붙일 Redis 브로드캐스트 채널에 민감한 개인 알림 문구나 무거운 JSON 페이로드를 태우지 않아도 된다. 둘째로 알림의 읽음 여부나 최신 목록 상태를 두 군데서 따로 맞출 필요가 없다. 클라이언트는 `notificationId` 신호가 오면 기존에 쓰던 인증된 알림 목록 API를 한 번 호출해 DB의 최신 상태를 그대로 그려 주기만 하면 된다.
 
-`NotificationStreamManager`는 연결마다 180초 타임아웃(`TIMEOUT_MILLIS = 180_000L`)을 두고, `onCompletion` / `onTimeout` / `onError` 콜백 모두에서 `AtomicBoolean closed`로 중복 해제 없이 `streams` 맵과 사용자 구독을 정리합니다.
+이와 함께 긴 연결을 유지하는 `SseEmitter`의 수명 관리도 한 곳으로 모았다. 연결마다 180초 타임아웃을 걸고, 정상 종료(`onCompletion`)·타임아웃(`onTimeout`)·오류(`onError`) 어느 콜백이 먼저 불리더라도 `AtomicBoolean` 가드를 통해 메모리 맵에서 단 한 번만 깔끔하게 제거되도록 맞췄다. 연결 직후에는 `connected` 초기 이벤트를 보내 프록시와 브라우저가 스트림 개통을 즉시 확인하게 하고, 주기적으로 빈 주석 프레임(`heartbeat`)을 흘려보내다가 `IOException`이 감지되면 이미 죽은 유령 소켓을 그 자리에서 닫아 메모리 누수를 막았다.
 
-- 연결 직후 `connected` 이벤트를 보내 프록시나 클라이언트가 스트림 개설을 즉시 인지하게 합니다.
-- 주기적인 `heartbeat` 주석 프레임 전송 중 `IOException`이 나면 죽은 연결을 즉시 닫아 메모리 누수를 막습니다.
-- Micrometer 메트릭(`notification.sse.connections`, `notification.sse.delivery`, `notification.sse.heartbeat`)을 연결해 운영 관측 지점을 확보했습니다.
+## 커밋이 확정된 뒤에만 모든 서버에 방송하기
 
----
-
-## DB 커밋 후 Redis Pub/Sub 발행과 재구독 동기화
-
-단일 서버 기반이 검증된 직후, 로컬 구독자에게 직접 쏘던 경로를 **Redis Pub/Sub**으로 교체해 모든 인스턴스가 동일한 경로로 알림을 받도록 확장했습니다.
+단일 서버의 연결 수명과 커밋 경계가 정리되자 멀티 인스턴스 확장은 훨씬 명쾌해졌다. 로컬 메모리의 구독자를 직접 호출하던 자리에 **Redis Pub/Sub**을 끼워 넣어, 어느 서버에서 알림이 만들어지든 모든 서버가 똑같은 채널을 구독해 각자 들고 있는 클라이언트에게 전달하도록 바꿨다.
 
 <figure class="bv-figure">
   <div class="bv-header">
@@ -123,39 +110,40 @@ SSE 이벤트에는 제목이나 본문 전체를 싣지 않고 **`notificationI
   </svg>
 </figure>
 
-### 트랜잭션 커밋 이후에만 Redis로 발행
-
-`NotificationRedisPublisher`는 `@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)`로 묶어, DB 트랜잭션이 실제로 커밋된 뒤에만 `book:notification:created` 채널에 `userId:notificationId`를 발행합니다.
+발행 시점은 `@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)`으로 못 박았다. 앞선 주문이나 알림 저장 트랜잭션이 MySQL에 완전히 커밋된 뒤에야 `book:notification:created` 채널로 `userId:notificationId` 문자열이 나간다. 만약 트랜잭션이 롤백되면 리스너 자체가 호출되지 않으므로 유령 알림은 원천적으로 차단된다.
 
 ```java
-// src/main/java/com/book/core/notification/infrastructure/messaging/NotificationRedisPublisher.java (PR #606)
 @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
 public void publish(final NotificationCreatedEvent event) {
     metrics.counter("notification.saved").increment();
     try {
-        final Long subscriberCount = redis.convertAndSend(CHANNEL, event.userId() + ":" + event.notificationId());
+        final Long subscriberCount = redis.convertAndSend(
+            CHANNEL,
+            event.userId() + ":" + event.notificationId()
+        );
         final String result = (subscriberCount == null || subscriberCount == 0) ? "no_subscribers" : "success";
         metrics.counter("notification.redis.publish", "result", result).increment();
     } catch (final RuntimeException exception) {
         metrics.counter("notification.redis.publish", "result", "failure").increment();
-        log.atWarn().addKeyValue("notificationId", event.notificationId())
+        log.atWarn()
+            .addKeyValue("notificationId", event.notificationId())
             .addKeyValue("errorType", exception.getClass().getSimpleName())
             .log("[NOTIFICATION] 저장된 알림의 Redis 발행에 실패했습니다.");
     }
 }
 ```
 
-- **롤백 차단**: MySQL Testcontainers 통합 테스트에서 트랜잭션 롤백 시 Redis 발행과 SSE 전송이 모두 일어나지 않는 것을 검증했습니다.
-- **장애 격리**: Redis 발행이 실패하더라도 이미 DB에 저장된 알림 생성 트랜잭션은 롤백되지 않으며, 실패 메트릭(`notification.redis.publish{result=failure}`)과 경고 로그만 남깁니다.
+반대 방향의 격리도 마찬가지다. 알림은 이미 DB에 커밋되었는데 그 직후 Redis가 잠시 죽어 발행에 실패하더라도, 예외를 잡아 경고 로그와 실패 메트릭만 남기고 삼킨다. 부가 기능인 실시간 푸시가 흔들렸다는 이유로 이미 성공한 주문이나 알림 저장 응답까지 실패로 뒤집혀서는 안 되기 때문이다.
 
-### 발행 서버도 같은 구독 경로를 타고, 재구독 시 재조회 신호 전송
+또한 알림을 만든 서버 자신도 '내 메모리에 사용자가 있으면 바로 쏘고 없으면 Redis로 보낸다' 같은 분기를 두지 않았다. 발행 서버를 포함한 모든 인스턴스가 똑같이 Redis 채널을 구독해 각자 로컬 맵을 조회하도록 경로를 하나로 통일했다. 덕분에 서버가 한 대일 때와 여러 대일 때의 실행 경로가 완전히 같아졌다.[^1]
 
-모든 인스턴스는 `NotificationRedisSubscriber`로 `book:notification:created` 채널을 구독합니다. 메시지를 받으면 `SubscribeNotificationsUseCase`에서 자신의 메모리에 연결된 `userId`의 `SseEmitter`를 찾아 `notificationId`를 전송합니다. 알림을 생성한 서버 자신도 별도 분기 없이 동일한 Pub/Sub 경로를 타므로, 단일 서버와 멀티 인스턴스 동작이 완전히 일관됩니다.
+하지만 Redis Pub/Sub을 선택한 순간 반드시 답해야 하는 질문이 하나 남는다. Kafka나 Redis Streams와 달리 Pub/Sub은 메시지를 디스크나 메모리에 쌓아 두지 않는다. 만약 Redis 연결이 10초 동안 끊어졌다가 다시 붙으면, 그 10초 사이에 발행된 알림은 영영 사라지는 것 아닐까?
 
-가장 신경 쓴 부분은 **Redis 연결이 일시적으로 끊겼다가 복구되는 구간**입니다. Redis Pub/Sub은 메시지를 보관하지 않으므로, 구독이 끊겨 있던 동안 발행된 알림은 유실됩니다.
+## 브로커가 잠시 끊겼던 시간의 공백을 메우는 법
+
+메시지를 유실 없이 전달해야 한다고 생각하면 처음부터 Kafka나 Redis Streams 같은 영속 브로커를 떠올리기 쉽다. 하지만 한 발 물러나 생각해 보면, 우리 알림의 원본 데이터는 이미 MySQL 테이블에 안전하게 저장되어 있다. 브로커까지 데이터를 중복 보관할 필요는 없고, 단절이 끝난 직후 클라이언트에게 **"방금 연결이 잠깐 끊겼으니 목록 API를 다시 한 번 조회해 봐"**라고 알려 줄 수만 있으면 공백은 완벽히 메워진다.
 
 ```java
-// src/main/java/com/book/core/notification/infrastructure/messaging/NotificationRedisSubscriber.java (PR #606)
 @Override
 public void onChannelSubscribed(final byte[] channel, final long count) {
     metrics.counter("notification.redis.subscribed").increment();
@@ -164,54 +152,17 @@ public void onChannelSubscribed(final byte[] channel, final long count) {
 }
 ```
 
-1. **자동 재구독 감독(`NotificationRedisListenerSupervisor`)**: 앱 기동 시 Redis가 잠시 내려가 있더라도 앱 시작을 막지 않고, 데몬 스레드가 5초 간격(`RETRY_INTERVAL_SECONDS = 5`)으로 `listenerContainer.start()`를 재시도합니다.
-2. **재구독 시 `sync_required` 브로드캐스트**: 구독이 처음 시작되거나 끊긴 뒤 복구되면 `onChannelSubscribed` 콜백이 실행됩니다. 이때 현재 서버에 연결된 모든 SSE 클라이언트에게 **`sync_required` 신호**를 보내, 클라이언트가 목록 API를 한 번 다시 조회해 단절 구간의 누락을 메우도록 설계했습니다.
+이를 위해 두 가지 복구 장치를 짝으로 두었다. 먼저 애플리케이션이 뜰 때 설령 Redis가 내려가 있더라도 서버 기동 자체가 실패하지 않도록 리스너 감독자(`NotificationRedisListenerSupervisor`)를 두어 백그라운드 데몬 스레드가 5초 간격으로 구독 연결을 재시도하게 했다. 그리고 구독이 처음 열리거나 단절 후 재구독에 성공해 `onChannelSubscribed` 콜백이 호출되는 즉시, 해당 서버에 붙어 있는 모든 SSE 클라이언트에게 `sync_required` 이벤트를 브로드캐스트한다.
 
----
-
-## 기술 선택 기준표
-
-| 고민 지점 | 선택지 비교 | 최종 선택과 이유 |
-| --- | --- | --- |
-| 서버 간 전달 브로커 | Kafka / Redis Streams vs **Redis Pub/Sub** | 알림 원본은 이미 MySQL에 저장됨. 브로커 영속성보다 단순한 전체 인스턴스 fan-out이 목적이며, 단절 구간은 `sync_required` + 목록 API로 보완 가능 |
-| SSE 전송 페이로드 | 알림 전체 JSON vs **`notificationId`만 전송** | 민감 정보 노출 및 스키마 결합을 줄이고, 목록 API를 단일 진실 원천으로 유지 |
-| 알림 발행 시점 | 서비스 메서드 내부 직접 발행 vs **`AFTER_COMMIT` 리스너** | 롤백된 트랜잭션의 알림이 클라이언트에 전달되는 유령 알림 원천 차단 |
-
----
-
-## 검증 결과 및 측정 한계와 트레이드오프
-
-### 검증 결과
-
-- 단일 서버 SSE 기반: 단위·HTTP 계약·아키텍처 테스트 1,338건, 통합 테스트 241건 통과. MySQL Testcontainers에서 커밋 후 1회 수신, 롤백 시 미수신 검증.
-- 멀티 인스턴스 Pub/Sub: `NotificationRedisFanoutIntegrationTest` 등 Redis 통합 테스트 2건, MySQL·Redis 알림 저장소 통합 테스트 6건 통과. Redis 재구독 직후 `sync_required` 신호 전달과 후속 알림 수신, Redis 장애 상태에서의 앱 정상 기동(`NotificationRedisUnavailableApplicationTest`)까지 검증했습니다.
-
-### 측정 한계와 트레이드오프
-
-- **Redis 단절 중 실시간 유실**: Redis Pub/Sub은 fire-and-forget 방식이므로 단절된 동안 발행된 이벤트는 브로커에서 재전송되지 않습니다. 복구 시 `sync_required` 신호로 목록 API 재조회를 유도하고, 최악의 경우에도 최근 20개 목록 API에서 확인할 수 있도록 트레이드오프를 뒀습니다.
-- **로컬 통합 테스트 범위의 한계**: 실제 브라우저에서의 재연결·목록 갱신 흐름, 로드 밸런서(Nginx/ALB)를 거친 SSE 타임아웃·앱 재시작 드레이닝, 대규모 동시 SSE 연결 부하는 이번 PR 범위에서 검증하지 않았습니다.
-- **브로드캐스트 팬아웃 비용**: 현재는 단일 채널(`book:notification:created`)로 모든 인스턴스가 이벤트를 수신해 로컬 맵을 조회합니다. 인스턴스 수와 초당 알림 발행량이 크게 늘어나면 사용자 해시 기반 채널 샤딩이나 전용 라우팅 테이블을 검토해야 합니다.
-
----
-
-## 실무 적용 체크리스트
-
-- [ ] 알림·이벤트 외부 발행이 DB 트랜잭션 커밋 이후(`AFTER_COMMIT`)에만 실행되도록 보장했는가?
-- [ ] SSE 연결의 `onCompletion`, `onTimeout`, `onError`와 `heartbeat` 실패 경로가 모두 멱등하게 메모리에서 해제되는가?
-- [ ] Redis Pub/Sub처럼 영속성이 없는 브로커를 쓸 때, 재구독 직후 클라이언트가 누락을 메울 수 있는 동기화 신호(`sync_required`)를 설계했는가?
-- [ ] Redis 장애 시에도 알림 저장 트랜잭션과 애플리케이션 기동이 실패하지 않도록 격리했는가?
-
----
+브라우저는 이 신호를 받자마자 기존 알림 목록 조회 API를 한 번 호출해 단절 구간 동안 DB에 쌓인 새 알림을 한꺼번에 끌어온다. 브로커에 무거운 오프셋 관리와 컨슈머 그룹을 도입하지 않고도, 'DB 원본 저장 + 가벼운 Pub/Sub 팬아웃 + 재구독 시 동기화 신호'라는 조합만으로 영속성 없는 브로커의 약점을 단정한 구조로 보완할 수 있었다.[^2]
 
 ## 마치며
 
-실시간 알림 기능을 처음 붙일 때는 흔히 "메시지를 얼마나 빠르게 쏠 것인가"에 먼저 시선이 갑니다. 하지만 서버가 두 대 이상이 되고 네트워크가 잠시 흔들리는 순간, 진짜 중요한 질문은 속도가 아니라 "DB와 알림 상태가 어긋나지 않는가, 끊겼다가 다시 붙었을 때 빠진 조각을 메울 수 있는가"로 바뀝니다.
+실시간 알림 기능을 처음 설계할 때는 흔히 메시지를 얼마나 빠르게 밀어 넣을지에만 시선이 머문다. 하지만 서버가 두 대 이상으로 늘어나고 네트워크가 예고 없이 흔들리는 환경에 들어서면, 진짜 까다로운 질문은 속도가 아니라 경계에서 나온다. 트랜잭션이 롤백됐는데 알림만 먼저 나가지 않는가, 브로커가 잠깐 죽었을 때 본업 트랜잭션까지 휘말리지 않는가, 그리고 연결이 복구된 직후 빠진 조각을 어떻게 맞출 것인가.
 
-실시간 푸시 시스템을 설계할 때는 무거운 브로커부터 고르기 전에 "데이터의 단일 진실 원천은 어디에 있는가, 브로커가 잠깐 죽어도 본업이 살아남는가, 재연결 직후 클라이언트가 상태를 맞출 수 있는가"를 먼저 따져 보는 편이 훨씬 단단한 구조를 만듭니다. 알림 원본은 MySQL에 두고, SSE와 Redis Pub/Sub은 가벼운 깨우기 신호 역할에만 집중시켰기 때문에 구현 복잡도와 장애 범위를 모두 줄일 수 있었습니다.
+실시간 푸시 파이프라인을 세울 때는 처음부터 가장 무거운 메시지 브로커를 고르기보다 데이터의 단일 진실 원천이 어디에 있는지부터 짚어 볼 필요가 있다. 원본이 이미 데이터베이스에 단단히 기록되고 있다면, 실시간 채널은 가벼운 깨우기 신호에만 집중시키고 재연결 순간의 동기화 규약을 분명히 세우는 것만으로도 시스템의 복잡도와 장애 반경을 크게 줄일 수 있다.
 
-결국 분산 환경의 실시간 기능도 완벽한 전달을 맹신하기보다 실패와 단절을 전제로 복구 경로를 열어 두는 트레이드오프의 연속입니다. 멀티 인스턴스 환경에서 SSE나 Redis Pub/Sub 도입을 고민하는 분들께 이 설계가 실용적인 출발점이 되길 바랍니다.
+결국 분산 환경의 실시간 기능이란 단 한 번도 끊기지 않는 완벽한 파이프를 꿈꾸는 일이 아니라, 언제든 끊길 수 있음을 인정하고 다시 이어졌을 때 제자리를 찾아가는 복구 경로를 설계하는 일이다.
 
-| 단계 | 핵심 문제 | 해결 전략 | 검증 범위 | 관련 PR (머지일) |
-| --- | --- | --- | --- | --- |
-| 단일 서버 SSE 기반 | 롤백된 알림 전송 위험, 끊긴 SSE 연결 메모리 누수 | `@TransactionalEventListener(AFTER_COMMIT)`으로 알림 ID만 전송 + heartbeat/timeout(180s) 정리 | 단위·HTTP 계약·아키텍처 1,338건, 통합 241건 통과 | #618 (2026-12-02) |
-| 멀티 인스턴스 Pub/Sub | 알림 생성 서버 ≠ SSE 연결 서버 시 알림 미전달, Redis 재연결 구간 유실 | `book:notification:created` Redis Pub/Sub 발행·구독 + 5초 간격 구독 재시도 + 복구 시 `sync_required` 전송 | Redis fan-out 통합 테스트 2건, MySQL·Redis 알림 저장소 통합 테스트 6건 통과 | #606 (2026-12-02) |
+[^1]: 현재는 단일 채널(`book:notification:created`)로 모든 서버가 알림 ID를 받아 로컬 연결 맵을 확인한다. 서버 대수와 초당 알림 발생량이 지금보다 훨씬 커져 팬아웃 비용이 눈에 띄게 되면, 그때 사용자 ID 해시 기준으로 채널을 샤딩해 불필요한 수신을 줄일 수 있다.
+[^2]: 물론 로드 밸런서(Nginx·ALB) 구간에서의 유휴 SSE 타임아웃 튜닝과 배포 시 기존 연결을 우아하게 비워 내는 드레이닝(Draining) 설정은 인프라 환경에 맞춰 별도로 조율해야 할 영역으로 남는다.

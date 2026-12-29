@@ -6,8 +6,8 @@
 
 | 문서 | 다루는 내용 | 주요 활용 시점 |
 | --- | --- | --- |
-| [content.md](./content.md) | 목록·상세 정보 구조, 헤드라인·서브헤드·TL;DR·섹션 전개, 표·코드·메타데이터 규칙 | 새 글 작성, 기존 글 리라이팅 (`blog-write`, `blog-review`) |
-| [writing-principles.md](./writing-principles.md) | 토스 5대 코어밸류·8대 라이팅 원칙의 기술 블로그 적용 기준 및 퇴고 체크리스트 | 문장 작성, 퇴고, 가독성 리뷰 (`blog-write`, `blog-review`) |
+| [content.md](./content.md) | `~다` 평서체 산문 원칙, 5단 서사 흐름(공감 도입 → 원리 진단 → 브릿지 연결 → 맥락 속 트레이드오프/각주 → `마치며`) | 새 글 작성, 기존 글 리라이팅 (`blog-write`, `blog-review`) |
+| [writing-principles.md](./writing-principles.md) | 산문 호흡(`Prose over bullets`), 서사 다리(`Bridge transitions`)를 포함한 9대 라이팅 원칙과 `Incorrect`/`Correct` 예시 | 문장 작성, 퇴고, 가독성 리뷰 (`blog-write`, `blog-review`) |
 | [media.md](./media.md) | 썸네일 카드 아트 디렉션, 본문 816px 브레이크아웃 SVG 차트·다이어그램, 캡션·에셋 규칙 | 썸네일 제작, 본문 다이어그램·그래프 삽입 |
 | [style.md](./style.md) | 컬러 토큰(`#F8F8F6` / `#F2F0EE` / `#0A0A0A`), 타이포그래피 스케일, 레이아웃 그리드, 컴포넌트 스펙 | Astro 레이아웃·CSS·컴포넌트 개편 (`blog-dev`) |
 

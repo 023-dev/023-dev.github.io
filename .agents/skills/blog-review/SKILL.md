@@ -24,8 +24,9 @@ description: Use when reviewing a blog post draft or published article for techn
 글을 처음부터 끝까지 읽으며 아래 관점에서 실제로 이해를 방해하거나 신뢰를 떨어뜨리는 지점을 찾는다.
 
 - **기술 정확성과 근거**: 수치, 용어, 코드, 설정값에 모순이나 오타가 있는가? 측정 환경 없이 결과만 단정하지 않았는가?
-- **구조와 흐름**: 도입부에서 문제·핵심 가치가 바로 드러나는가? 소제목(`H2`/`H3`)만 훑어도 흐름이 예측되는가(`Predictable hint`)?
-- **문장과 가독성**: 잡초 단어(`Weed cutting`), 소제목 반복·빈 문장(`Remove empty sentences`), 과도한 배경 설명(`Focus on key message`), 긴 호흡(`Easy to speak`), 근거 없는 단정(`Suggest over force`)이 있는가?
+- **구조와 서사 흐름**: 도입부에서 현실 장면이나 질문으로 동기가 자연스럽게 열리는가? 섹션과 문단이 `---`나 기계적 목차로 단절되지 않고 질문·인과 브릿지(`Bridge transitions`)로 이어지는가? 소제목이 번호 없는 서술·질문형(`Predictable hint`)인가?
+- **산문 호흡과 문체**: `~다` 평서체 산문이 일관되게 유지되는가? 줄글로 풀어야 할 설명이 개조식 불릿이나 표 남발(`Prose over bullets`)로 딱딱하게 끊겨 있지 않은가? 내부 PR 번호·마이그레이션 버전·테스트 개수 나열이나 기계적인 체크리스트·요약표 부록(`Focus on key message`)이 남아 있지 않은가?
+- **문장 가독성과 공감**: 잡초 단어(`Weed cutting`), 소제목 동어반복(`Remove empty sentences`), 긴 호흡(`Easy to speak`), 독자가 헷갈리기 쉬운 지점에 대한 선제적 오해 해소(`Find hidden emotion`), 맥락 속에 녹아든 트레이드오프(`Suggest over force`)가 갖춰져 있는가?
 - **시각화 적절성**: 복잡한 구조나 전후 비교가 텍스트로만 길게 풀려 있어 `blog-visual` UI 도식이나 표로 바꾸면 훨씬 명확해질 부분이 있는가?
 
 ### 3단계: 이유와 수정 초안이 포함된 코멘트 생성
