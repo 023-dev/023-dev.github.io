@@ -11,9 +11,15 @@ import mdx from '@astrojs/mdx';
 
 import react from '@astrojs/react';
 
+import remarkCjkFriendly from 'remark-cjk-friendly';
+
 // https://astro.build/config
 export default defineConfig({
   site: 'https://023-dev.github.io',
+
+  markdown: {
+    remarkPlugins: [remarkCjkFriendly],
+  },
 
   vite: {
     plugins: [tailwindcss()]

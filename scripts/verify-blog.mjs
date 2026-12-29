@@ -234,6 +234,26 @@ if (checkDist) {
 				errors.push(`${relPath}: dist HTML에서 SVG 태그가 코드블록(<pre>)으로 깨져 출력되었습니다.`);
 			}
 		}
+
+		for (const { slug, relPath, isVisible } of parsedPosts) {
+			if (!isVisible) continue;
+			const builtHtmlPath = path.join(DIST_DIR, "blog", ...slug.split("/"), "index.html");
+			if (!fs.existsSync(builtHtmlPath)) continue;
+			const builtHtml = fs.readFileSync(builtHtmlPath, "utf8");
+			const proseMatch = builtHtml.match(/<div class="prose[\s\S]*?<\/article>/);
+			if (!proseMatch) continue;
+			const proseNoCode = proseMatch[0]
+				.replace(/<pre[\s\S]*?<\/pre>/g, "")
+				.replace(/<code[\s\S]*?<\/code>/g, "")
+				.replace(/<script[\s\S]*?<\/script>/g, "")
+				.replace(/<style[\s\S]*?<\/style>/g, "");
+			const unparsedBold = proseNoCode.match(/\*\*[^*<\r\n]{1,100}\*\*/g);
+			if (unparsedBold) {
+				errors.push(
+					`${relPath}: dist HTML 본문에 렌더링되지 않은 **볼드** 문법이 남아 있습니다 (${unparsedBold.slice(0, 3).join(", ")}).`
+				);
+			}
+		}
 	}
 }
 

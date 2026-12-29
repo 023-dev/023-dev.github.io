@@ -44,7 +44,7 @@ export default function BatchLockSimulator() {
 					statTone: "bad",
 					s1Pill: "배치 실행 중",
 					s1Tone: "good",
-					s1Desc: "외부 도서 API 순차 호출 중 (2~3시간 소요)",
+					s1Desc: "외부 도서 API 순차 호출 중 (배치 진행 동안 유지)",
 					poolText: "HikariCP 1개 고정 점유 (반납 불가)",
 					lockOwner: "서버 1의 물리 DB 세션",
 					lockTone: "bad",
@@ -53,7 +53,7 @@ export default function BatchLockSimulator() {
 					s2Tone: "",
 					s2Desc: "GET_LOCK('new_book_import', 0) → 0 반환 후 종료",
 					logTone: "",
-					log: "정상 상황에서는 한 대만 실행됩니다. 하지만 외부 HTTP 응답을 기다리는 두세 시간 내내 서버 1이 DB 커넥션 1개를 독점하고 있습니다. 이제 장애 버튼을 눌러 보세요.",
+					log: "정상 상황에서는 한 대만 실행됩니다. 하지만 외부 HTTP 응답을 기다리는 동안 서버 1이 DB 커넥션 1개를 내내 독점하고 있습니다. 이제 장애 버튼을 눌러 보세요.",
 				};
 			}
 			return {
