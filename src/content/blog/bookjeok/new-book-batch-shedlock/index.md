@@ -1,7 +1,7 @@
 ---
 visible: true
-title: "새벽 3시 배치가 kill -9로 죽어도 당일 수집이 이어지게 만들기"
-description: "수 시간 걸리는 외부 API 배치에서 MySQL Named Lock이 조용히 풀리는 원인을 짚고, ShedLock 자동 연장과 완료 기록 테이블로 서버 강제 종료 시에도 다른 서버가 남은 수집을 이어받도록 설계한 기록이다."
+title: "중간에 죽어도 다른 서버가 이어받는 배치 만들기"
+description: "수 시간 걸리는 외부 API 배치에서 MySQL Named Lock이 조용히 풀리는 원인을 짚고, ShedLock 자동 연장과 완료 기록 테이블로 kill -9 강제 종료 시에도 다른 서버가 당일 남은 수집을 이어받도록 설계한 기록이다."
 heroImage: "./thumbnail.png"
 date: 2026-12-24 08:33:06
 tags:

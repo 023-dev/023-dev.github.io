@@ -1,6 +1,6 @@
 ---
 visible: true
-title: "서버를 두 대로 늘리자 절반씩 사라지던 실시간 알림 붙잡기"
+title: "서버를 늘리자 절반씩 사라진 실시간 알림"
 description: "멀티 인스턴스 환경에서 SSE 알림이 증발하고 롤백 시 유령 알림이 새어 나가던 문제를 AFTER_COMMIT 발행, Redis Pub/Sub 팬아웃, 재구독 동기화(sync_required) 신호로 해결한 기록이다."
 heroImage: "./thumbnail.png"
 date: 2026-12-02 08:58:02
