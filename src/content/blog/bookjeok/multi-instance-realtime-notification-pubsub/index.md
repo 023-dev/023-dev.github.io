@@ -53,66 +53,60 @@ public Long execute(final CreateNotificationCommand command) {
 
 <figure class="bv-figure">
   <div class="bv-header">
-    <p class="bv-title">멀티 인스턴스 SSE 실시간 알림 전달 및 재구독 복구 구조</p>
-    <p class="bv-subtitle">DB 커밋 이후에만 알림 번호를 방송하고, 잠깐 끊겼던 서버는 재구독 직후 목록 재조회 신호를 보냅니다.</p>
+   <p class="bv-title">멀티 인스턴스 SSE 실시간 알림 전달 및 재구독 복구 구조</p>
+   <p class="bv-subtitle">DB 커밋 이후에만 알림 번호를 방송하고, 잠깐 끊겼던 서버는 재구독 직후 목록 재조회 신호를 보낸다.</p>
   </div>
   <svg class="bv-svg" viewBox="0 0 760 368" role="img" aria-label="1번 알림 생성 서버가 DB 커밋 확정 후에만 Redis Pub/Sub으로 알림 ID를 방송하면, 2번 모든 서버가 구독해 연결된 브라우저에 전달하고, 3번 단절 복구 시 sync_required 신호로 목록 재조회를 유도하는 아키텍처 다이어그램">
-    <!-- Top: Instance 2 & MySQL (Badge 1) -->
-    <rect x="20" y="16" width="336" height="104" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
-    <circle cx="32" cy="16" r="11" fill="var(--bv-good)" />
-    <text x="32" y="20" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">1</text>
-    <text x="50" y="40" fill="var(--bv-muted)" font-size="12" font-weight="600">2번 서버 (알림을 만든 서버)</text>
-    <rect x="38" y="54" width="142" height="50" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="109" y="76" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">알림 DB 저장</text>
-    <text x="109" y="94" text-anchor="middle" fill="var(--bv-muted)" font-size="11">원본 데이터 영구 기록</text>
-    <rect x="196" y="54" width="142" height="50" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="267" y="76" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">커밋 확정 뒤 발행</text>
-    <text x="267" y="94" text-anchor="middle" fill="var(--bv-muted)" font-size="11">롤백되면 방송 안 함</text>
-
-    <!-- Arrow Instance 2 -> Redis -->
-    <line x1="362" y1="79" x2="418" y2="79" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
-    <text x="390" y="68" text-anchor="middle" fill="var(--bv-muted)" font-size="11" font-weight="600">방송</text>
-
-    <!-- Top Right: Redis Pub/Sub (Primary Highlight) -->
-    <rect x="424" y="16" width="316" height="104" rx="14" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
-    <text x="442" y="40" fill="var(--bv-good-ink)" font-size="12" font-weight="600">Redis Pub/Sub 방송 채널</text>
-    <rect x="442" y="54" width="280" height="50" rx="10" fill="var(--bv-node)" stroke="var(--bv-good-border)" />
-    <text x="582" y="76" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="600">book:notification:created</text>
-    <text x="582" y="94" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">전달값: userId:notificationId (본문 없음)</text>
-
-    <!-- Fan-out arrows -->
-    <line x1="510" y1="126" x2="210" y2="182" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
-    <line x1="650" y1="126" x2="570" y2="182" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
-    <rect x="256" y="141" width="248" height="24" rx="12" fill="var(--bv-surface)" />
-    <text x="380" y="157" text-anchor="middle" fill="var(--bv-muted)" font-size="12" font-weight="600">모든 서버가 동시에 수신 (팬아웃)</text>
-
-    <!-- Bottom Left: Instance 1 (User A SSE) (Badge 2) -->
-    <rect x="20" y="188" width="346" height="114" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
-    <circle cx="32" cy="188" r="11" fill="var(--bv-good)" />
-    <text x="32" y="192" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">2</text>
-    <text x="50" y="212" fill="var(--bv-muted)" font-size="12" font-weight="600">1번 서버 (사용자 A 브라우저가 붙어 있는 서버)</text>
-    <rect x="38" y="226" width="146" height="58" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="111" y="250" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">내 메모리 연결 확인</text>
-    <text x="111" y="268" text-anchor="middle" fill="var(--bv-muted)" font-size="11">연결된 소켓이 있으면 전달</text>
-    <rect x="200" y="226" width="148" height="58" rx="10" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
-    <text x="274" y="250" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12" font-weight="600">사용자 A에게 즉시 전송</text>
-    <text x="274" y="268" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11">알림 번호 수신 → 목록 조회</text>
-
-    <!-- Bottom Right: Reconnect / Sync Recovery (Badge 3) -->
-    <rect x="394" y="188" width="346" height="114" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
-    <circle cx="406" cy="188" r="11" fill="var(--bv-good)" />
-    <text x="406" y="192" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">3</text>
-    <text x="424" y="212" fill="var(--bv-muted)" font-size="12" font-weight="600">Redis 연결이 잠깐 끊겼다가 돌아왔을 때</text>
-    <rect x="412" y="226" width="146" height="58" rx="10" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
-    <text x="485" y="250" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12" font-weight="600">구독 끊김 구간</text>
-    <text x="485" y="268" text-anchor="middle" fill="var(--bv-muted)" font-size="11">5초마다 다시 연결 시도</text>
-    <rect x="574" y="226" width="148" height="58" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="648" y="250" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">재동기화 신호 전송</text>
-    <text x="648" y="268" text-anchor="middle" fill="var(--bv-muted)" font-size="11">밀린 알림 한 번에 끌어옴</text>
-
-    <!-- Bottom Guard Banner -->
-    <rect x="20" y="316" width="720" height="38" rx="10" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
-    <text x="380" y="340" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="600">Blocked · DB 롤백 시 유령 알림 원천 차단 / Redis 장애 시에도 주문·알림 DB 저장은 실패하지 않도록 격리</text>
+   <!-- Top: Instance 2 & MySQL (Badge 1) -->
+   <rect x="20" y="16" width="336" height="104" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+   <circle cx="32" cy="16" r="11" fill="var(--bv-good)" />
+   <text x="32" y="20" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">1</text>
+   <text x="50" y="40" fill="var(--bv-muted)" font-size="12" font-weight="600">2번 서버 (알림을 만든 서버)</text>
+   <rect x="38" y="54" width="142" height="50" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <text x="109" y="76" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">알림 DB 저장</text>
+   <text x="109" y="94" text-anchor="middle" fill="var(--bv-muted)" font-size="11">원본 데이터 영구 기록</text>
+   <rect x="196" y="54" width="142" height="50" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <text x="267" y="76" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">커밋 확정 뒤 발행</text>
+   <text x="267" y="94" text-anchor="middle" fill="var(--bv-muted)" font-size="11">롤백되면 방송 안 함</text>
+   <!-- Arrow Instance 2 -> Redis -->
+   <line x1="362" y1="79" x2="418" y2="79" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+   <text x="390" y="68" text-anchor="middle" fill="var(--bv-muted)" font-size="11" font-weight="600">방송</text>
+   <!-- Top Right: Redis Pub/Sub (Primary Highlight) -->
+   <rect x="424" y="16" width="316" height="104" rx="14" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+   <text x="442" y="40" fill="var(--bv-good-ink)" font-size="12" font-weight="600">Redis Pub/Sub 방송 채널</text>
+   <rect x="442" y="54" width="280" height="50" rx="10" fill="var(--bv-node)" stroke="var(--bv-good-border)" />
+   <text x="582" y="76" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="600">book:notification:created</text>
+   <text x="582" y="94" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">전달값: userId:notificationId (본문 없음)</text>
+   <!-- Fan-out arrows -->
+   <line x1="510" y1="126" x2="210" y2="182" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+   <line x1="650" y1="126" x2="570" y2="182" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+   <rect x="256" y="141" width="248" height="24" rx="12" fill="var(--bv-surface)" />
+   <text x="380" y="157" text-anchor="middle" fill="var(--bv-muted)" font-size="12" font-weight="600">모든 서버가 동시에 수신 (팬아웃)</text>
+   <!-- Bottom Left: Instance 1 (User A SSE) (Badge 2) -->
+   <rect x="20" y="188" width="346" height="114" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+   <circle cx="32" cy="188" r="11" fill="var(--bv-good)" />
+   <text x="32" y="192" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">2</text>
+   <text x="50" y="212" fill="var(--bv-muted)" font-size="12" font-weight="600">1번 서버 (사용자 A 브라우저가 붙어 있는 서버)</text>
+   <rect x="38" y="226" width="146" height="58" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <text x="111" y="250" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">내 메모리 연결 확인</text>
+   <text x="111" y="268" text-anchor="middle" fill="var(--bv-muted)" font-size="11">연결된 소켓이 있으면 전달</text>
+   <rect x="200" y="226" width="148" height="58" rx="10" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+   <text x="274" y="250" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12" font-weight="600">사용자 A에게 즉시 전송</text>
+   <text x="274" y="268" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11">알림 번호 수신 → 목록 조회</text>
+   <!-- Bottom Right: Reconnect / Sync Recovery (Badge 3) -->
+   <rect x="394" y="188" width="346" height="114" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+   <circle cx="406" cy="188" r="11" fill="var(--bv-good)" />
+   <text x="406" y="192" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">3</text>
+   <text x="424" y="212" fill="var(--bv-muted)" font-size="12" font-weight="600">Redis 연결이 잠깐 끊겼다가 돌아왔을 때</text>
+   <rect x="412" y="226" width="146" height="58" rx="10" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+   <text x="485" y="250" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12" font-weight="600">구독 끊김 구간</text>
+   <text x="485" y="268" text-anchor="middle" fill="var(--bv-muted)" font-size="11">5초마다 다시 연결 시도</text>
+   <rect x="574" y="226" width="148" height="58" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <text x="648" y="250" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">재동기화 신호 전송</text>
+   <text x="648" y="268" text-anchor="middle" fill="var(--bv-muted)" font-size="11">밀린 알림 한 번에 끌어옴</text>
+   <!-- Bottom Guard Banner -->
+   <rect x="20" y="316" width="720" height="38" rx="10" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+   <text x="380" y="340" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="600">Blocked · DB 롤백 시 유령 알림 원천 차단 / Redis 장애 시에도 주문·알림 DB 저장은 실패하지 않도록 격리</text>
   </svg>
 </figure>
 

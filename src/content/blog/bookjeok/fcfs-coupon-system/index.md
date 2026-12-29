@@ -32,54 +32,49 @@ Optional<Coupon> findByIdForUpdate(@Param("couponId") Long couponId);
 
 <figure class="bv-figure">
   <div class="bv-header">
-    <p class="bv-title">선착순 5,000장 동시 부하: 카운터 착시와 초과 발급 실측</p>
-    <p class="bv-subtitle">목표 5,000 RPS 동시 요청 시 쿠폰 카운터(issued_quantity)와 실제 보유 쿠폰 행(owned_coupon) 비교</p>
+   <p class="bv-title">선착순 5,000장 동시 부하: 카운터 착시와 초과 발급 실측</p>
+   <p class="bv-subtitle">목표 5,000 RPS 동시 요청 시 쿠폰 카운터(issued_quantity)와 실제 보유 쿠폰 행(owned_coupon) 비교</p>
   </div>
   <svg class="bv-svg" viewBox="0 0 760 292" role="img" aria-label="5,000장 한정 쿠폰에 동시 부하를 인가했을 때 락 적용 전에는 카운터만 5,000으로 찍히고 실제 보유 쿠폰 행은 23,450장이 초과 발급되었으나, 비관적 락 적용 후 카운터와 발급 행이 모두 5,000장으로 정확히 일치한 막대 차트">
-    <!-- Horizontal grid lines -->
-    <g stroke="var(--bv-grid)" stroke-width="1">
-      <line x1="78" y1="36" x2="724" y2="36" />
-      <line x1="78" y1="74" x2="724" y2="74" />
-      <line x1="78" y1="113" x2="724" y2="113" />
-      <line x1="78" y1="151" x2="724" y2="151" />
-      <line x1="78" y1="228" x2="724" y2="228" />
-    </g>
-    <!-- 5,000 Limit dashed reference line -->
-    <line x1="78" y1="190" x2="724" y2="190" stroke="var(--bv-border-strong)" stroke-width="1.2" stroke-dasharray="4 4" />
-
-    <!-- Y-axis labels -->
-    <g fill="var(--bv-muted)" font-size="11.5" text-anchor="end">
-      <text x="68" y="40">25,000</text>
-      <text x="68" y="78">20,000</text>
-      <text x="68" y="117">15,000</text>
-      <text x="68" y="155">10,000</text>
-      <text x="68" y="194">5,000</text>
-      <text x="68" y="232">0</text>
-    </g>
-
-    <!-- Bar 1: Limit 5,000 -->
-    <rect x="117" y="190" width="102" height="38" rx="5" fill="var(--bv-muted)" opacity="0.35" />
-    <text x="168" y="180" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">5,000장</text>
-    <text x="168" y="252" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">준비된 한도</text>
-    <text x="168" y="270" text-anchor="middle" fill="var(--bv-muted)" font-size="11">예산 목표 수량</text>
-
-    <!-- Bar 2: Counter before lock (5,000 illusion) -->
-    <rect x="273" y="190" width="102" height="38" rx="5" fill="var(--bv-node)" stroke="var(--bv-border-strong)" />
-    <text x="324" y="180" text-anchor="middle" fill="var(--bv-muted)" font-size="12.5" font-weight="600">5,000 (착시)</text>
-    <text x="324" y="252" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">락 적용 전 카운터</text>
-    <text x="324" y="270" text-anchor="middle" fill="var(--bv-muted)" font-size="11">issued_quantity (갱신 손실)</text>
-
-    <!-- Bar 3: Actual rows before lock (23,450 over-issued) -->
-    <rect x="429" y="48" width="102" height="180" rx="6" fill="var(--bv-bad)" />
-    <text x="480" y="36" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="13.5" font-weight="700">23,450장 (4.7×)</text>
-    <text x="480" y="252" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12" font-weight="700">락 적용 전 실제 행</text>
-    <text x="480" y="270" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11">owned_coupon (+18,450 초과)</text>
-
-    <!-- Bar 4: After pessimistic lock (5,000 exact) -->
-    <rect x="585" y="190" width="102" height="38" rx="5" fill="var(--bv-good)" />
-    <text x="636" y="180" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">5,000장 (일치)</text>
-    <text x="636" y="252" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12" font-weight="700">비관적 락 적용 후</text>
-    <text x="636" y="270" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11">카운터 · 발급 행 오차 0</text>
+   <!-- Horizontal grid lines -->
+   <g stroke="var(--bv-grid)" stroke-width="1">
+   <line x1="78" y1="36" x2="724" y2="36" />
+   <line x1="78" y1="74" x2="724" y2="74" />
+   <line x1="78" y1="113" x2="724" y2="113" />
+   <line x1="78" y1="151" x2="724" y2="151" />
+   <line x1="78" y1="228" x2="724" y2="228" />
+   </g>
+   <!-- 5,000 Limit dashed reference line -->
+   <line x1="78" y1="190" x2="724" y2="190" stroke="var(--bv-border-strong)" stroke-width="1.2" stroke-dasharray="4 4" />
+   <!-- Y-axis labels -->
+   <g fill="var(--bv-muted)" font-size="11.5" text-anchor="end">
+   <text x="68" y="40">25,000</text>
+   <text x="68" y="78">20,000</text>
+   <text x="68" y="117">15,000</text>
+   <text x="68" y="155">10,000</text>
+   <text x="68" y="194">5,000</text>
+   <text x="68" y="232">0</text>
+   </g>
+   <!-- Bar 1: Limit 5,000 -->
+   <rect x="117" y="190" width="102" height="38" rx="5" fill="var(--bv-muted)" opacity="0.35" />
+   <text x="168" y="180" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">5,000장</text>
+   <text x="168" y="252" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">준비된 한도</text>
+   <text x="168" y="270" text-anchor="middle" fill="var(--bv-muted)" font-size="11">예산 목표 수량</text>
+   <!-- Bar 2: Counter before lock (5,000 illusion) -->
+   <rect x="273" y="190" width="102" height="38" rx="5" fill="var(--bv-node)" stroke="var(--bv-border-strong)" />
+   <text x="324" y="180" text-anchor="middle" fill="var(--bv-muted)" font-size="12.5" font-weight="600">5,000 (착시)</text>
+   <text x="324" y="252" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">락 적용 전 카운터</text>
+   <text x="324" y="270" text-anchor="middle" fill="var(--bv-muted)" font-size="11">issued_quantity (갱신 손실)</text>
+   <!-- Bar 3: Actual rows before lock (23,450 over-issued) -->
+   <rect x="429" y="48" width="102" height="180" rx="6" fill="var(--bv-bad)" />
+   <text x="480" y="36" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="13.5" font-weight="700">23,450장 (4.7×)</text>
+   <text x="480" y="252" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12" font-weight="700">락 적용 전 실제 행</text>
+   <text x="480" y="270" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11">owned_coupon (+18,450 초과)</text>
+   <!-- Bar 4: After pessimistic lock (5,000 exact) -->
+   <rect x="585" y="190" width="102" height="38" rx="5" fill="var(--bv-good)" />
+   <text x="636" y="180" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">5,000장 (일치)</text>
+   <text x="636" y="252" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12" font-weight="700">비관적 락 적용 후</text>
+   <text x="636" y="270" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11">카운터 · 발급 행 오차 0</text>
   </svg>
   <div class="bv-banner bv-banner--good">정합성 기준선 확보(5,000 : 5,000 일치) 후, 894.7 RPS에 묶인 처리량을 앞단 캐시·게이트와 비동기 큐로 단계별 확장</div>
 </figure>
@@ -134,61 +129,54 @@ return {'HIT', value, stockState}
 
 <figure class="bv-figure">
   <div class="bv-header">
-    <p class="bv-title">선착순 쿠폰 앞단 거절 방어선 (매진 로컬 게이트 · 침투 차단 · SWR)</p>
-    <p class="bv-subtitle">거절될 요청을 MySQL에 닿기 전 단계별로 걸러 내 실제 발급 쓰기 경로를 보호합니다.</p>
+   <p class="bv-title">선착순 쿠폰 앞단 거절 방어선 (매진 로컬 게이트 · 침투 차단 · SWR)</p>
+   <p class="bv-subtitle">거절될 요청을 MySQL에 닿기 전 단계별로 걸러 내 실제 발급 쓰기 경로를 보호한다.</p>
   </div>
   <svg class="bv-svg" viewBox="0 0 760 256" role="img" aria-label="쿠폰 발급 요청이 유입되면 1번 로컬 메모리 매진 게이트, 2번 사용자별 10초 10건 스캔 차단, 3번 2초 부재 캐시와 SWR 정책 캐시를 거쳐 유효한 요청만 Redis Lua 원자 차감으로 진입하는 방어 파이프라인">
-    <!-- Gate 1: Sold-out (Badge 1) -->
-    <rect x="16" y="18" width="168" height="154" rx="12" fill="var(--bv-group)" stroke="var(--bv-border)" />
-    <circle cx="28" cy="18" r="11" fill="var(--bv-good)" />
-    <text x="28" y="22" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">1</text>
-    <text x="104" y="44" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">매진 로컬 게이트</text>
-    <rect x="28" y="58" width="144" height="100" rx="9" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="100" y="84" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="600">로컬 메모리 1초 기억</text>
-    <text x="100" y="106" text-anchor="middle" fill="var(--bv-muted)" font-size="11">다 팔렸으면 즉시 400 반환</text>
-    <text x="100" y="127" text-anchor="middle" fill="var(--bv-muted)" font-size="11">정책 DB 조회 60 → 2회</text>
-    <text x="100" y="146" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">적중 구간 p99 5.35ms</text>
-
-    <line x1="188" y1="95" x2="200" y2="95" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
-
-    <!-- Gate 2: Scan Rate Limit (Badge 2) -->
-    <rect x="204" y="18" width="168" height="154" rx="12" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
-    <circle cx="216" cy="18" r="11" fill="var(--bv-bad)" />
-    <text x="216" y="22" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">2</text>
-    <text x="292" y="44" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="700">무작위 스캔 차단</text>
-    <rect x="216" y="58" width="144" height="100" rx="9" fill="var(--bv-node)" stroke="var(--bv-bad-border)" />
-    <text x="288" y="84" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11.5" font-weight="600">10초에 10번 넘으면 차단</text>
-    <text x="288" y="106" text-anchor="middle" fill="var(--bv-muted)" font-size="11">번호를 바꿔 가며 찔러도</text>
-    <text x="288" y="127" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11">입구에서 429로 돌려보냄</text>
-    <text x="288" y="146" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">100개 스캔 중 90건 차단</text>
-
-    <line x1="376" y1="95" x2="388" y2="95" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
-
-    <!-- Gate 3: Negative + SWR -->
-    <rect x="392" y="18" width="168" height="154" rx="12" fill="var(--bv-group)" stroke="var(--bv-border)" />
-    <text x="476" y="44" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">부재 · SWR 캐시</text>
-    <rect x="404" y="58" width="144" height="100" rx="9" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="476" y="84" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="600">없는 번호 2초 기억</text>
-    <text x="476" y="106" text-anchor="middle" fill="var(--bv-muted)" font-size="11">정상 미존재 확인 시에만</text>
-    <text x="476" y="127" text-anchor="middle" fill="var(--bv-muted)" font-size="11">옛 값 먼저 주고 뒤에서 갱신</text>
-    <text x="476" y="146" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">꼬리 지연 p99 6.12ms</text>
-
-    <line x1="564" y1="95" x2="576" y2="95" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
-
-    <!-- Gate 4: Valid Issuance (Badge 3) -->
-    <rect x="580" y="18" width="164" height="154" rx="12" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
-    <circle cx="592" cy="18" r="11" fill="var(--bv-good)" />
-    <text x="592" y="22" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">3</text>
-    <text x="666" y="44" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">유효 요청 접수</text>
-    <rect x="592" y="58" width="140" height="100" rx="9" fill="var(--bv-node)" stroke="var(--bv-good-border)" />
-    <text x="662" y="84" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11.5" font-weight="600">Redis Lua 원자 차감</text>
-    <text x="662" y="106" text-anchor="middle" fill="var(--bv-muted)" font-size="11">중복 확인 + 재고 깎기</text>
-    <text x="662" y="127" text-anchor="middle" fill="var(--bv-muted)" font-size="11">실패 시 직접 원상 복구</text>
-    <text x="662" y="146" text-anchor="middle" fill="var(--bv-good-ink)" font-size="10.5">202 접수 완료 즉시 반환</text>
-
-    <!-- Bottom Guard Note -->
-    <rect x="16" y="190" width="728" height="48" rx="10" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
-    <text x="380" y="219" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12" font-weight="600">Blocked · 오픈 전 연타·매진 후 폭주·없는 ID 침투 요청을 모두 앞단에서 차단해 MySQL 커넥션과 행 락 보호</text>
+   <!-- Gate 1: Sold-out (Badge 1) -->
+   <rect x="16" y="18" width="168" height="154" rx="12" fill="var(--bv-group)" stroke="var(--bv-border)" />
+   <circle cx="28" cy="18" r="11" fill="var(--bv-good)" />
+   <text x="28" y="22" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">1</text>
+   <text x="104" y="44" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">매진 로컬 게이트</text>
+   <rect x="28" y="58" width="144" height="100" rx="9" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <text x="100" y="84" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="600">로컬 메모리 1초 기억</text>
+   <text x="100" y="106" text-anchor="middle" fill="var(--bv-muted)" font-size="11">다 팔렸으면 즉시 400 반환</text>
+   <text x="100" y="127" text-anchor="middle" fill="var(--bv-muted)" font-size="11">정책 DB 조회 60 → 2회</text>
+   <text x="100" y="146" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">적중 구간 p99 5.35ms</text>
+   <line x1="188" y1="95" x2="200" y2="95" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
+   <!-- Gate 2: Scan Rate Limit (Badge 2) -->
+   <rect x="204" y="18" width="168" height="154" rx="12" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+   <circle cx="216" cy="18" r="11" fill="var(--bv-bad)" />
+   <text x="216" y="22" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">2</text>
+   <text x="292" y="44" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="700">무작위 스캔 차단</text>
+   <rect x="216" y="58" width="144" height="100" rx="9" fill="var(--bv-node)" stroke="var(--bv-bad-border)" />
+   <text x="288" y="84" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11.5" font-weight="600">10초에 10번 넘으면 차단</text>
+   <text x="288" y="106" text-anchor="middle" fill="var(--bv-muted)" font-size="11">번호를 바꿔 가며 찔러도</text>
+   <text x="288" y="127" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11">입구에서 429로 돌려보냄</text>
+   <text x="288" y="146" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">100개 스캔 중 90건 차단</text>
+   <line x1="376" y1="95" x2="388" y2="95" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
+   <!-- Gate 3: Negative + SWR -->
+   <rect x="392" y="18" width="168" height="154" rx="12" fill="var(--bv-group)" stroke="var(--bv-border)" />
+   <text x="476" y="44" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">부재 · SWR 캐시</text>
+   <rect x="404" y="58" width="144" height="100" rx="9" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <text x="476" y="84" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="600">없는 번호 2초 기억</text>
+   <text x="476" y="106" text-anchor="middle" fill="var(--bv-muted)" font-size="11">정상 미존재 확인 시에만</text>
+   <text x="476" y="127" text-anchor="middle" fill="var(--bv-muted)" font-size="11">옛 값 먼저 주고 뒤에서 갱신</text>
+   <text x="476" y="146" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">꼬리 지연 p99 6.12ms</text>
+   <line x1="564" y1="95" x2="576" y2="95" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
+   <!-- Gate 4: Valid Issuance (Badge 3) -->
+   <rect x="580" y="18" width="164" height="154" rx="12" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+   <circle cx="592" cy="18" r="11" fill="var(--bv-good)" />
+   <text x="592" y="22" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">3</text>
+   <text x="666" y="44" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">유효 요청 접수</text>
+   <rect x="592" y="58" width="140" height="100" rx="9" fill="var(--bv-node)" stroke="var(--bv-good-border)" />
+   <text x="662" y="84" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11.5" font-weight="600">Redis Lua 원자 차감</text>
+   <text x="662" y="106" text-anchor="middle" fill="var(--bv-muted)" font-size="11">중복 확인 + 재고 깎기</text>
+   <text x="662" y="127" text-anchor="middle" fill="var(--bv-muted)" font-size="11">실패 시 직접 원상 복구</text>
+   <text x="662" y="146" text-anchor="middle" fill="var(--bv-good-ink)" font-size="10.5">202 접수 완료 즉시 반환</text>
+   <!-- Bottom Guard Note -->
+   <rect x="16" y="190" width="728" height="48" rx="10" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+   <text x="380" y="219" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12" font-weight="600">Blocked · 오픈 전 연타·매진 후 폭주·없는 ID 침투 요청을 모두 앞단에서 차단해 MySQL 커넥션과 행 락 보호</text>
   </svg>
 </figure>
 
@@ -206,56 +194,51 @@ return {'HIT', value, stockState}
 
 <figure class="bv-figure">
   <div class="bv-header">
-    <p class="bv-title">단일 쿠폰 행(coupon.id = 1) 앞에서의 워커 4개 잠금 대기 타임라인</p>
-    <p class="bv-subtitle">한 줄이 워커 하나입니다. 같은 행을 동시에 갱신하면 한 워커가 쓰는 동안 나머지 세 워커는 모두 빨간 대기 칸에 갇힙니다.</p>
+   <p class="bv-title">단일 쿠폰 행(coupon.id = 1) 앞에서의 워커 4개 잠금 대기 타임라인</p>
+   <p class="bv-subtitle">한 줄이 워커 하나다. 같은 행을 동시에 갱신하면 한 워커가 쓰는 동안 나머지 세 워커는 모두 빨간 대기 칸에 갇힌다.</p>
   </div>
   <svg class="bv-svg" viewBox="0 0 760 228" role="img" aria-label="4개의 비동기 워커가 같은 쿠폰 행 하나를 갱신할 때 한 번에 한 워커만 실행되고 나머지 세 워커는 줄지어 행 락을 기다리면서 7,089회의 잠금 대기와 p99 1,306ms 지연이 발생하는 타임라인 히트맵">
-    <!-- Top Bracket Annotation -->
-    <text x="412" y="20" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12" font-weight="600">한 워커가 커밋할 때까지 나머지 3개 워커는 같은 행 락 앞에서 줄지어 대기</text>
-    <line x1="156" y1="28" x2="668" y2="28" stroke="var(--bv-bad)" stroke-width="1.5" />
-    <line x1="156" y1="28" x2="156" y2="35" stroke="var(--bv-bad)" stroke-width="1.5" />
-    <line x1="668" y1="28" x2="668" y2="35" stroke="var(--bv-bad)" stroke-width="1.5" />
-
-    <!-- Worker 1 -->
-    <text x="74" y="58" text-anchor="end" fill="var(--bv-ink)" font-size="12" font-weight="600">워커 1</text>
-    <rect x="90" y="43" width="62" height="20" rx="4" fill="var(--bv-good)" />
-    <rect x="156" y="43" width="194" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
-    <rect x="354" y="43" width="62" height="20" rx="4" fill="var(--bv-good)" />
-    <rect x="420" y="43" width="194" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
-    <rect x="618" y="43" width="62" height="20" rx="4" fill="var(--bv-good)" />
-    <rect x="684" y="43" width="52" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
-
-    <!-- Worker 2 -->
-    <text x="74" y="90" text-anchor="end" fill="var(--bv-ink)" font-size="12" font-weight="600">워커 2</text>
-    <rect x="90" y="75" width="62" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
-    <rect x="156" y="75" width="62" height="20" rx="4" fill="var(--bv-good)" />
-    <rect x="222" y="75" width="194" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
-    <rect x="420" y="75" width="62" height="20" rx="4" fill="var(--bv-good)" />
-    <rect x="486" y="75" width="194" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
-    <rect x="684" y="75" width="52" height="20" rx="4" fill="var(--bv-good)" />
-
-    <!-- Worker 3 -->
-    <text x="74" y="122" text-anchor="end" fill="var(--bv-ink)" font-size="12" font-weight="600">워커 3</text>
-    <rect x="90" y="107" width="128" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
-    <rect x="222" y="107" width="62" height="20" rx="4" fill="var(--bv-good)" />
-    <rect x="288" y="107" width="194" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
-    <rect x="486" y="107" width="62" height="20" rx="4" fill="var(--bv-good)" />
-    <rect x="552" y="107" width="184" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
-
-    <!-- Worker 4 -->
-    <text x="74" y="154" text-anchor="end" fill="var(--bv-ink)" font-size="12" font-weight="600">워커 4</text>
-    <rect x="90" y="139" width="194" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
-    <rect x="288" y="139" width="62" height="20" rx="4" fill="var(--bv-good)" />
-    <rect x="354" y="139" width="194" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
-    <rect x="552" y="139" width="62" height="20" rx="4" fill="var(--bv-good)" />
-    <rect x="618" y="139" width="118" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
-
-    <!-- Legend & Summary Metric -->
-    <rect x="90" y="186" width="16" height="14" rx="3" fill="var(--bv-good)" />
-    <text x="112" y="198" fill="var(--bv-muted)" font-size="12">실제 DB 쓰기 (한 번에 1개만 통과)</text>
-    <rect x="304" y="186" width="16" height="14" rx="3" fill="var(--bv-bad)" opacity="0.82" />
-    <text x="326" y="198" fill="var(--bv-bad-ink)" font-size="12" font-weight="600">행 락 대기 (7,089회 · 누적 30.1초)</text>
-    <text x="736" y="199" text-anchor="end" fill="var(--bv-bad-ink)" font-size="13.5" font-weight="700">API p99 40.7ms → 1,306ms</text>
+   <!-- Top Bracket Annotation -->
+   <text x="412" y="20" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12" font-weight="600">한 워커가 커밋할 때까지 나머지 3개 워커는 같은 행 락 앞에서 줄지어 대기</text>
+   <line x1="156" y1="28" x2="668" y2="28" stroke="var(--bv-bad)" stroke-width="1.5" />
+   <line x1="156" y1="28" x2="156" y2="35" stroke="var(--bv-bad)" stroke-width="1.5" />
+   <line x1="668" y1="28" x2="668" y2="35" stroke="var(--bv-bad)" stroke-width="1.5" />
+   <!-- Worker 1 -->
+   <text x="74" y="58" text-anchor="end" fill="var(--bv-ink)" font-size="12" font-weight="600">워커 1</text>
+   <rect x="90" y="43" width="62" height="20" rx="4" fill="var(--bv-good)" />
+   <rect x="156" y="43" width="194" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
+   <rect x="354" y="43" width="62" height="20" rx="4" fill="var(--bv-good)" />
+   <rect x="420" y="43" width="194" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
+   <rect x="618" y="43" width="62" height="20" rx="4" fill="var(--bv-good)" />
+   <rect x="684" y="43" width="52" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
+   <!-- Worker 2 -->
+   <text x="74" y="90" text-anchor="end" fill="var(--bv-ink)" font-size="12" font-weight="600">워커 2</text>
+   <rect x="90" y="75" width="62" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
+   <rect x="156" y="75" width="62" height="20" rx="4" fill="var(--bv-good)" />
+   <rect x="222" y="75" width="194" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
+   <rect x="420" y="75" width="62" height="20" rx="4" fill="var(--bv-good)" />
+   <rect x="486" y="75" width="194" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
+   <rect x="684" y="75" width="52" height="20" rx="4" fill="var(--bv-good)" />
+   <!-- Worker 3 -->
+   <text x="74" y="122" text-anchor="end" fill="var(--bv-ink)" font-size="12" font-weight="600">워커 3</text>
+   <rect x="90" y="107" width="128" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
+   <rect x="222" y="107" width="62" height="20" rx="4" fill="var(--bv-good)" />
+   <rect x="288" y="107" width="194" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
+   <rect x="486" y="107" width="62" height="20" rx="4" fill="var(--bv-good)" />
+   <rect x="552" y="107" width="184" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
+   <!-- Worker 4 -->
+   <text x="74" y="154" text-anchor="end" fill="var(--bv-ink)" font-size="12" font-weight="600">워커 4</text>
+   <rect x="90" y="139" width="194" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
+   <rect x="288" y="139" width="62" height="20" rx="4" fill="var(--bv-good)" />
+   <rect x="354" y="139" width="194" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
+   <rect x="552" y="139" width="62" height="20" rx="4" fill="var(--bv-good)" />
+   <rect x="618" y="139" width="118" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
+   <!-- Legend & Summary Metric -->
+   <rect x="90" y="186" width="16" height="14" rx="3" fill="var(--bv-good)" />
+   <text x="112" y="198" fill="var(--bv-muted)" font-size="12">실제 DB 쓰기 (한 번에 1개만 통과)</text>
+   <rect x="304" y="186" width="16" height="14" rx="3" fill="var(--bv-bad)" opacity="0.82" />
+   <text x="326" y="198" fill="var(--bv-bad-ink)" font-size="12" font-weight="600">행 락 대기 (7,089회 · 누적 30.1초)</text>
+   <text x="736" y="199" text-anchor="end" fill="var(--bv-bad-ink)" font-size="13.5" font-weight="700">API p99 40.7ms → 1,306ms</text>
   </svg>
 </figure>
 
@@ -271,59 +254,45 @@ return {'HIT', value, stockState}
 
 <figure class="bv-figure">
   <div class="bv-header">
-    <p class="bv-title">Kafka 비동기 발급 파이프라인과 60초 읽기 전용 대사(Reconciliation)</p>
-    <p class="bv-subtitle">접수(Redis)와 영속화(MySQL)를 분리하고, 섣부른 자동 덮어쓰기 대신 판정식으로 처리 지연과 실제 어긋남(DRIFT)을 가려냅니다.</p>
+   <p class="bv-title">Kafka 비동기 발급 파이프라인과 60초 읽기 전용 대사(Reconciliation)</p>
+   <p class="bv-subtitle">접수(Redis)와 영속화(MySQL)를 분리하고, 섣부른 자동 덮어쓰기 대신 판정식으로 처리 지연과 실제 어긋남(DRIFT)을 가려낸다.</p>
   </div>
   <svg class="bv-svg" viewBox="0 0 760 306" role="img" aria-label="Redis Lua 접수부터 Kafka 발행·소비, MySQL 커밋 후 오프셋 확정 및 실패 시 DLT 격리로 이어지는 비동기 발급 흐름과, 60초마다 MySQL 집계와 Redis 원본 MGET을 대조해 정상 PENDING과 실제 DRIFT를 판별하는 읽기 전용 대사 다이어그램">
-    <!-- Top Group: Kafka Async Pipeline -->
-    <rect x="18" y="14" width="724" height="128" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
-    <text x="36" y="38" fill="var(--bv-muted)" font-size="12" font-weight="600">비동기 발급 및 실패 격리 경로 (단일 쿠폰 행 락 경합 통제 · 재처리 퇴로 확보)</text>
-
-    <rect x="36" y="52" width="156" height="74" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="114" y="81" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">1. Redis Lua 접수</text>
-    <text x="114" y="101" text-anchor="middle" fill="var(--bv-muted)" font-size="11">원자 차감 · 202 반환</text>
-
-    <line x1="196" y1="89" x2="208" y2="89" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
-
-    <rect x="212" y="52" width="156" height="74" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="290" y="81" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">2. Kafka 발행·소비</text>
-    <text x="290" y="101" text-anchor="middle" fill="var(--bv-muted)" font-size="11">워커 동시성 · 락 제어</text>
-
-    <line x1="372" y1="89" x2="384" y2="89" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
-
-    <rect x="388" y="52" width="164" height="74" rx="10" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
-    <text x="470" y="81" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12" font-weight="700">3. MySQL 커밋 후 ACK</text>
-    <text x="470" y="101" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11">유니크 제약 멱등 확정</text>
-
-    <line x1="556" y1="89" x2="568" y2="89" stroke="var(--bv-bad)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
-
-    <rect x="572" y="52" width="154" height="74" rx="10" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
-    <text x="649" y="81" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12" font-weight="600">4. 실패 시 DLT 격리</text>
-    <text x="649" y="101" text-anchor="middle" fill="var(--bv-muted)" font-size="11">최대 100건 선별 재발행</text>
-
-    <!-- Bottom Group: 60s Read-Only Reconciliation -->
-    <rect x="18" y="158" width="724" height="134" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
-    <text x="36" y="182" fill="var(--bv-muted)" font-size="12" font-weight="600">60초 정기 읽기 전용 대사 (비동기 비행 중 메시지를 유실로 오판해 과발급하는 자동 덮어쓰기 방지)</text>
-
-    <rect x="36" y="196" width="206" height="78" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="139" y="222" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">MySQL 집계 + Redis MGET</text>
-    <text x="139" y="241" text-anchor="middle" fill="var(--bv-muted)" font-size="11">Caffeine 로컬 캐시 우회</text>
-    <text x="139" y="258" text-anchor="middle" fill="var(--bv-muted)" font-size="11">원본 잔량 · sold_out 대조</text>
-
-    <line x1="246" y1="235" x2="258" y2="235" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
-
-    <rect x="262" y="196" width="256" height="78" rx="10" fill="var(--bv-node)" stroke="var(--bv-border-strong)" />
-    <text x="390" y="222" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="700">대사 판정 등식</text>
-    <text x="390" y="242" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="500">총량 - DB확정 - 처리중 - Redis = 0</text>
-    <text x="390" y="260" text-anchor="middle" fill="var(--bv-muted)" font-size="11">정상 큐 대기분과 실제 누락 분리</text>
-
-    <line x1="522" y1="235" x2="534" y2="235" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
-
-    <rect x="538" y="196" width="188" height="35" rx="8" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
-    <text x="632" y="218" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11.5" font-weight="600">PENDING · 큐 처리 중 (정상)</text>
-
-    <rect x="538" y="239" width="188" height="35" rx="8" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
-    <text x="632" y="261" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11.5" font-weight="600">DRIFT · 누락 · 유령 매진 경보</text>
+   <!-- Top Group: Kafka Async Pipeline -->
+   <rect x="18" y="14" width="724" height="128" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+   <text x="36" y="38" fill="var(--bv-muted)" font-size="12" font-weight="600">비동기 발급 및 실패 격리 경로 (단일 쿠폰 행 락 경합 통제 · 재처리 퇴로 확보)</text>
+   <rect x="36" y="52" width="156" height="74" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <text x="114" y="81" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">1. Redis Lua 접수</text>
+   <text x="114" y="101" text-anchor="middle" fill="var(--bv-muted)" font-size="11">원자 차감 · 202 반환</text>
+   <line x1="196" y1="89" x2="208" y2="89" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
+   <rect x="212" y="52" width="156" height="74" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <text x="290" y="81" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">2. Kafka 발행·소비</text>
+   <text x="290" y="101" text-anchor="middle" fill="var(--bv-muted)" font-size="11">워커 동시성 · 락 제어</text>
+   <line x1="372" y1="89" x2="384" y2="89" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
+   <rect x="388" y="52" width="164" height="74" rx="10" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+   <text x="470" y="81" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12" font-weight="700">3. MySQL 커밋 후 ACK</text>
+   <text x="470" y="101" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11">유니크 제약 멱등 확정</text>
+   <line x1="556" y1="89" x2="568" y2="89" stroke="var(--bv-bad)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
+   <rect x="572" y="52" width="154" height="74" rx="10" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+   <text x="649" y="81" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12" font-weight="600">4. 실패 시 DLT 격리</text>
+   <text x="649" y="101" text-anchor="middle" fill="var(--bv-muted)" font-size="11">최대 100건 선별 재발행</text>
+   <!-- Bottom Group: 60s Read-Only Reconciliation -->
+   <rect x="18" y="158" width="724" height="134" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+   <text x="36" y="182" fill="var(--bv-muted)" font-size="12" font-weight="600">60초 정기 읽기 전용 대사 (비동기 비행 중 메시지를 유실로 오판해 과발급하는 자동 덮어쓰기 방지)</text>
+   <rect x="36" y="196" width="206" height="78" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <text x="139" y="222" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">MySQL 집계 + Redis MGET</text>
+   <text x="139" y="241" text-anchor="middle" fill="var(--bv-muted)" font-size="11">Caffeine 로컬 캐시 우회</text>
+   <text x="139" y="258" text-anchor="middle" fill="var(--bv-muted)" font-size="11">원본 잔량 · sold_out 대조</text>
+   <line x1="246" y1="235" x2="258" y2="235" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
+   <rect x="262" y="196" width="256" height="78" rx="10" fill="var(--bv-node)" stroke="var(--bv-border-strong)" />
+   <text x="390" y="222" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="700">대사 판정 등식</text>
+   <text x="390" y="242" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="500">총량 - DB확정 - 처리중 - Redis = 0</text>
+   <text x="390" y="260" text-anchor="middle" fill="var(--bv-muted)" font-size="11">정상 큐 대기분과 실제 누락 분리</text>
+   <line x1="522" y1="235" x2="534" y2="235" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
+   <rect x="538" y="196" width="188" height="35" rx="8" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+   <text x="632" y="218" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11.5" font-weight="600">PENDING · 큐 처리 중 (정상)</text>
+   <rect x="538" y="239" width="188" height="35" rx="8" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+   <text x="632" y="261" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11.5" font-weight="600">DRIFT · 누락 · 유령 매진 경보</text>
   </svg>
 </figure>
 

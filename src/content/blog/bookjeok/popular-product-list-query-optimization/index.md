@@ -40,59 +40,50 @@ tags:
 
 <figure class="bv-figure">
   <div class="bv-header">
-    <p class="bv-title">AS-IS 단일 조인 정렬과 TO-BE 2단계 분리 조회 구조 비교</p>
-    <p class="bv-subtitle">261만 행을 다 합친 뒤 줄 세우던 쿼리를 '상위 21개 번호 확정'과 '상세 정보 조립' 두 단계로 나눕니다.</p>
+   <p class="bv-title">AS-IS 단일 조인 정렬과 TO-BE 2단계 분리 조회 구조 비교</p>
+   <p class="bv-subtitle">261만 행을 다 합친 뒤 줄 세우던 쿼리를 '상위 21개 번호 확정'과 '상세 정보 조립' 두 단계로 나눈다.</p>
   </div>
   <svg class="bv-svg" viewBox="0 0 760 338" role="img" aria-label="AS-IS에서는 261만 행 세 테이블을 모두 조인하고 임시 공간에서 정렬한 뒤에야 21개를 잘라 11.37초가 걸렸으나, TO-BE에서는 1단계로 스냅샷 정렬 인덱스에서 상위 21개 ID만 뽑고 2단계로 해당 21건만 상세 조회해 143.94ms로 단축된 구조 비교">
-    <!-- AS-IS Card -->
-    <rect x="16" y="12" width="352" height="314" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
-    <rect x="32" y="28" width="58" height="22" rx="6" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
-    <text x="61" y="43" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11" font-weight="700">AS-IS</text>
-    <text x="100" y="44" fill="var(--bv-ink)" font-size="13" font-weight="700">세 테이블을 한 번에 합쳐 정렬</text>
-
-    <rect x="36" y="70" width="312" height="76" rx="10" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
-    <circle cx="36" cy="70" r="11" fill="var(--bv-bad)" />
-    <text x="36" y="74" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">1</text>
-    <text x="192" y="97" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="700">books · products 261만 행부터 전체 조인</text>
-    <text x="192" y="118" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">옵티마이저가 정렬 인덱스를 출발점으로 쓰지 않는다</text>
-    <text x="192" y="135" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">화면엔 21개만 필요한데 수백만 행을 다 끌어온다</text>
-
-    <line x1="192" y1="150" x2="192" y2="172" stroke="var(--bv-bad)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
-
-    <rect x="36" y="176" width="312" height="76" rx="10" fill="var(--bv-node)" stroke="var(--bv-bad-border)" />
-    <circle cx="36" cy="176" r="11" fill="var(--bv-bad)" />
-    <text x="36" y="180" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">2</text>
-    <text x="192" y="203" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="700">임시 공간 전체 줄 세우기 후 LIMIT 21</text>
-    <text x="192" y="224" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">끝까지 다 정렬한 뒤에야 맨 앞 21개를 자른다</text>
-    <text x="192" y="241" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="10.5">순수 랭킹 SQL 실행 13,282ms</text>
-
-    <text x="36" y="302" fill="var(--bv-bad-ink)" font-size="24" font-weight="700">11.37초</text>
-    <text x="138" y="300" fill="var(--bv-muted)" font-size="12">첫 페이지 중앙값</text>
-
-    <!-- TO-BE Card -->
-    <rect x="392" y="12" width="352" height="314" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
-    <rect x="408" y="28" width="62" height="22" rx="6" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
-    <text x="439" y="43" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11" font-weight="700">TO-BE</text>
-    <text x="480" y="44" fill="var(--bv-ink)" font-size="13" font-weight="700">역할을 쪼갠 2단계 조회</text>
-
-    <rect x="412" y="70" width="312" height="76" rx="10" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
-    <circle cx="412" cy="70" r="11" fill="var(--bv-good)" />
-    <text x="412" y="74" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">1</text>
-    <text x="568" y="97" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">스냅샷 정렬 인덱스에서 21개 번호만 확정</text>
-    <text x="568" y="118" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">이미 줄 서 있는 인덱스를 위에서부터 차례로 읽는다</text>
-    <text x="568" y="135" text-anchor="middle" fill="var(--bv-good-ink)" font-size="10.5">21개가 채워지면 즉시 멈춤 (순수 SQL 0.363ms)</text>
-
-    <line x1="568" y1="150" x2="568" y2="172" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
-
-    <rect x="412" y="176" width="312" height="76" rx="10" fill="var(--bv-node)" stroke="var(--bv-good-border)" />
-    <circle cx="412" cy="176" r="11" fill="var(--bv-good)" />
-    <text x="412" y="180" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">2</text>
-    <text x="568" y="203" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="700">확정된 21개 ID로만 상품·도서·재고 조회</text>
-    <text x="568" y="224" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">기본키(IN 21건)로 딱 필요한 상세 정보만 가져온다</text>
-    <text x="568" y="241" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">메모리에서 원래 인기순으로 조립</text>
-
-    <text x="412" y="302" fill="var(--bv-good-ink)" font-size="24" font-weight="700">143.94ms</text>
-    <text x="542" y="300" fill="var(--bv-good-ink)" font-size="12" font-weight="600">약 79배 단축 (-98.7%)</text>
+   <!-- AS-IS Card -->
+   <rect x="16" y="12" width="352" height="314" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+   <rect x="32" y="28" width="58" height="22" rx="6" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+   <text x="61" y="43" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11" font-weight="700">AS-IS</text>
+   <text x="100" y="44" fill="var(--bv-ink)" font-size="13" font-weight="700">세 테이블을 한 번에 합쳐 정렬</text>
+   <rect x="36" y="70" width="312" height="76" rx="10" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+   <circle cx="36" cy="70" r="11" fill="var(--bv-bad)" />
+   <text x="36" y="74" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">1</text>
+   <text x="192" y="97" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="700">books · products 261만 행부터 전체 조인</text>
+   <text x="192" y="118" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">옵티마이저가 정렬 인덱스를 출발점으로 쓰지 않는다</text>
+   <text x="192" y="135" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">화면엔 21개만 필요한데 수백만 행을 다 끌어온다</text>
+   <line x1="192" y1="150" x2="192" y2="172" stroke="var(--bv-bad)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
+   <rect x="36" y="176" width="312" height="76" rx="10" fill="var(--bv-node)" stroke="var(--bv-bad-border)" />
+   <circle cx="36" cy="176" r="11" fill="var(--bv-bad)" />
+   <text x="36" y="180" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">2</text>
+   <text x="192" y="203" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="700">임시 공간 전체 줄 세우기 후 LIMIT 21</text>
+   <text x="192" y="224" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">끝까지 다 정렬한 뒤에야 맨 앞 21개를 자른다</text>
+   <text x="192" y="241" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="10.5">순수 랭킹 SQL 실행 13,282ms</text>
+   <text x="36" y="302" fill="var(--bv-bad-ink)" font-size="24" font-weight="700">11.37초</text>
+   <text x="138" y="300" fill="var(--bv-muted)" font-size="12">첫 페이지 중앙값</text>
+   <!-- TO-BE Card -->
+   <rect x="392" y="12" width="352" height="314" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+   <rect x="408" y="28" width="62" height="22" rx="6" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+   <text x="439" y="43" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11" font-weight="700">TO-BE</text>
+   <text x="480" y="44" fill="var(--bv-ink)" font-size="13" font-weight="700">역할을 쪼갠 2단계 조회</text>
+   <rect x="412" y="70" width="312" height="76" rx="10" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+   <circle cx="412" cy="70" r="11" fill="var(--bv-good)" />
+   <text x="412" y="74" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">1</text>
+   <text x="568" y="97" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">스냅샷 정렬 인덱스에서 21개 번호만 확정</text>
+   <text x="568" y="118" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">이미 줄 서 있는 인덱스를 위에서부터 차례로 읽는다</text>
+   <text x="568" y="135" text-anchor="middle" fill="var(--bv-good-ink)" font-size="10.5">21개가 채워지면 즉시 멈춤 (순수 SQL 0.363ms)</text>
+   <line x1="568" y1="150" x2="568" y2="172" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
+   <rect x="412" y="176" width="312" height="76" rx="10" fill="var(--bv-node)" stroke="var(--bv-good-border)" />
+   <circle cx="412" cy="176" r="11" fill="var(--bv-good)" />
+   <text x="412" y="180" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">2</text>
+   <text x="568" y="203" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="700">확정된 21개 ID로만 상품·도서·재고 조회</text>
+   <text x="568" y="224" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">기본키(IN 21건)로 딱 필요한 상세 정보만 가져온다</text>
+   <text x="568" y="241" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">메모리에서 원래 인기순으로 조립</text>
+   <text x="412" y="302" fill="var(--bv-good-ink)" font-size="24" font-weight="700">143.94ms</text>
+   <text x="542" y="300" fill="var(--bv-good-ink)" font-size="12" font-weight="600">약 79배 단축 (-98.7%)</text>
   </svg>
 </figure>
 
@@ -127,42 +118,37 @@ private List<ProductListItem> findByPopularity(
 
 <figure class="bv-figure">
   <div class="bv-header">
-    <p class="bv-title">261만 행 인기순 목록 조회 응답 시간 Before / After</p>
-    <p class="bv-subtitle">로컬 MySQL 8.4.8 (InnoDB buffer pool 512MiB) · 3회 실행 중앙값 (ms, 낮을수록 좋음)</p>
+   <p class="bv-title">261만 행 인기순 목록 조회 응답 시간 Before / After</p>
+   <p class="bv-subtitle">로컬 MySQL 8.4.8 (InnoDB buffer pool 512MiB) · 3회 실행 중앙값 (ms, 낮을수록 좋음)</p>
   </div>
   <svg class="bv-svg" viewBox="0 0 760 278" role="img" aria-label="261만 행 인기순 상품 목록 조회에서 첫 페이지는 11,366ms에서 143.94ms로, 커서 다음 페이지는 11,881ms에서 140.43ms로, 출간일 범위는 7,295ms에서 129.07ms로 단축된 막대 비교 차트">
-    <!-- Legend -->
-    <rect x="520" y="8" width="12" height="12" rx="3" fill="var(--bv-muted)" opacity="0.4" />
-    <text x="538" y="18" fill="var(--bv-muted)" font-size="12">Before (전체 조인·filesort)</text>
-    <rect x="520" y="28" width="12" height="12" rx="3" fill="var(--bv-good)" />
-    <text x="538" y="38" fill="var(--bv-muted)" font-size="12">After (스냅샷 2단계 조회)</text>
-
-    <!-- Row 1: 첫 페이지 -->
-    <text x="20" y="76" fill="var(--bv-ink)" font-size="13" font-weight="600">첫 페이지</text>
-    <rect x="140" y="58" width="460" height="22" rx="6" fill="var(--bv-muted)" opacity="0.32" />
-    <text x="610" y="74" fill="var(--bv-muted)" font-size="12.5" font-weight="600">11,366.03 ms</text>
-    <rect x="140" y="86" width="10" height="22" rx="4" fill="var(--bv-good)" />
-    <text x="160" y="102" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">143.94 ms (-98.7% · 약 79배 단축)</text>
-
-    <!-- Divider -->
-    <line x1="20" y1="124" x2="740" y2="124" stroke="var(--bv-grid)" stroke-width="1" />
-
-    <!-- Row 2: 커서 다음 페이지 -->
-    <text x="20" y="156" fill="var(--bv-ink)" font-size="13" font-weight="600">커서 다음 페이지</text>
-    <rect x="140" y="138" width="480" height="22" rx="6" fill="var(--bv-muted)" opacity="0.32" />
-    <text x="630" y="154" fill="var(--bv-muted)" font-size="12.5" font-weight="600">11,881.29 ms</text>
-    <rect x="140" y="166" width="10" height="22" rx="4" fill="var(--bv-good)" />
-    <text x="160" y="182" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">140.43 ms (-98.8% · 약 85배 단축)</text>
-
-    <!-- Divider -->
-    <line x1="20" y1="204" x2="740" y2="204" stroke="var(--bv-grid)" stroke-width="1" />
-
-    <!-- Row 3: 출간일 범위 -->
-    <text x="20" y="236" fill="var(--bv-ink)" font-size="13" font-weight="600">출간일 범위</text>
-    <rect x="140" y="218" width="295" height="22" rx="6" fill="var(--bv-muted)" opacity="0.32" />
-    <text x="445" y="234" fill="var(--bv-muted)" font-size="12.5" font-weight="600">7,295.59 ms</text>
-    <rect x="140" y="246" width="10" height="22" rx="4" fill="var(--bv-good)" />
-    <text x="160" y="262" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">129.07 ms (-98.2% · 약 57배 단축)</text>
+   <!-- Legend -->
+   <rect x="520" y="8" width="12" height="12" rx="3" fill="var(--bv-muted)" opacity="0.4" />
+   <text x="538" y="18" fill="var(--bv-muted)" font-size="12">Before (전체 조인·filesort)</text>
+   <rect x="520" y="28" width="12" height="12" rx="3" fill="var(--bv-good)" />
+   <text x="538" y="38" fill="var(--bv-muted)" font-size="12">After (스냅샷 2단계 조회)</text>
+   <!-- Row 1: 첫 페이지 -->
+   <text x="20" y="76" fill="var(--bv-ink)" font-size="13" font-weight="600">첫 페이지</text>
+   <rect x="140" y="58" width="460" height="22" rx="6" fill="var(--bv-muted)" opacity="0.32" />
+   <text x="610" y="74" fill="var(--bv-muted)" font-size="12.5" font-weight="600">11,366.03 ms</text>
+   <rect x="140" y="86" width="10" height="22" rx="4" fill="var(--bv-good)" />
+   <text x="160" y="102" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">143.94 ms (-98.7% · 약 79배 단축)</text>
+   <!-- Divider -->
+   <line x1="20" y1="124" x2="740" y2="124" stroke="var(--bv-grid)" stroke-width="1" />
+   <!-- Row 2: 커서 다음 페이지 -->
+   <text x="20" y="156" fill="var(--bv-ink)" font-size="13" font-weight="600">커서 다음 페이지</text>
+   <rect x="140" y="138" width="480" height="22" rx="6" fill="var(--bv-muted)" opacity="0.32" />
+   <text x="630" y="154" fill="var(--bv-muted)" font-size="12.5" font-weight="600">11,881.29 ms</text>
+   <rect x="140" y="166" width="10" height="22" rx="4" fill="var(--bv-good)" />
+   <text x="160" y="182" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">140.43 ms (-98.8% · 약 85배 단축)</text>
+   <!-- Divider -->
+   <line x1="20" y1="204" x2="740" y2="204" stroke="var(--bv-grid)" stroke-width="1" />
+   <!-- Row 3: 출간일 범위 -->
+   <text x="20" y="236" fill="var(--bv-ink)" font-size="13" font-weight="600">출간일 범위</text>
+   <rect x="140" y="218" width="295" height="22" rx="6" fill="var(--bv-muted)" opacity="0.32" />
+   <text x="445" y="234" fill="var(--bv-muted)" font-size="12.5" font-weight="600">7,295.59 ms</text>
+   <rect x="140" y="246" width="10" height="22" rx="4" fill="var(--bv-good)" />
+   <text x="160" y="262" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">129.07 ms (-98.2% · 약 57배 단축)</text>
   </svg>
   <div class="bv-banner bv-banner--good">EXPLAIN ANALYZE 순수 DB 랭킹 SQL · 첫 페이지 13,282ms → 0.363ms · 다음 페이지 13,765ms → 0.832ms</div>
 </figure>

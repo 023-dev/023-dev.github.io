@@ -25,50 +25,46 @@ tags:
 
 <figure class="bv-figure">
   <div class="bv-header">
-    <p class="bv-title">단일 핫키 상품 상세 조회: 계층별 병목 제거에 따른 처리량 추이</p>
-    <p class="bv-subtitle">3 vCPU 제한 · 상품 100만 건 로컬 환경 단계별 k6 부하 실측 (TPS, 높을수록 좋음)</p>
+   <p class="bv-title">단일 핫키 상품 상세 조회: 계층별 병목 제거에 따른 처리량 추이</p>
+   <p class="bv-subtitle">3 vCPU 제한 · 상품 100만 건 로컬 환경 단계별 k6 부하 실측 (TPS, 높을수록 좋음)</p>
   </div>
   <svg class="bv-svg" viewBox="0 0 760 296" role="img" aria-label="단일 인기 상품 핫키 부하에서 복합 인덱스만 있을 때 482 TPS에 머물던 처리량이 Redis 캐시 적용 시 1,377 TPS, L1 Caffeine 1초 캐시 적용 시 3,969 TPS, 재고 분리 및 필터·락·로깅 최적화 후 14,826 TPS까지 30.7배 상승한 막대 차트">
-    <!-- Horizontal grid lines -->
-    <g stroke="var(--bv-grid)" stroke-width="1">
-      <line x1="76" y1="34" x2="724" y2="34" />
-      <line x1="76" y1="84" x2="724" y2="84" />
-      <line x1="76" y1="134" x2="724" y2="134" />
-      <line x1="76" y1="184" x2="724" y2="184" />
-      <line x1="76" y1="234" x2="724" y2="234" />
-    </g>
-    <!-- Y-axis labels -->
-    <g fill="var(--bv-muted)" font-size="11.5" text-anchor="end">
-      <text x="66" y="38">16,000</text>
-      <text x="66" y="88">12,000</text>
-      <text x="66" y="138">8,000</text>
-      <text x="66" y="188">4,000</text>
-      <text x="66" y="238">0</text>
-    </g>
-
-    <!-- Bar 1: 482 TPS -->
-    <rect x="118" y="226" width="96" height="8" rx="3" fill="var(--bv-bad)" />
-    <text x="166" y="216" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="700">482 TPS</text>
-    <text x="166" y="256" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">1. 복합 인덱스</text>
-    <text x="166" y="274" text-anchor="middle" fill="var(--bv-muted)" font-size="11">DB 커넥션 풀 고갈</text>
-
-    <!-- Bar 2: 1,377 TPS -->
-    <rect x="274" y="217" width="96" height="17" rx="4" fill="var(--bv-muted)" opacity="0.45" />
-    <text x="322" y="207" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">1,377 TPS</text>
-    <text x="322" y="256" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">2. + Redis 1분 캐시</text>
-    <text x="322" y="274" text-anchor="middle" fill="var(--bv-muted)" font-size="11">소켓 왕복 CPU 병목</text>
-
-    <!-- Bar 3: 3,969 TPS -->
-    <rect x="430" y="184" width="96" height="50" rx="5" fill="var(--bv-good)" opacity="0.42" />
-    <text x="478" y="174" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">3,969 TPS</text>
-    <text x="478" y="256" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">3. + L1 Caffeine 1초</text>
-    <text x="478" y="274" text-anchor="middle" fill="var(--bv-muted)" font-size="11">요청당 CPU -66%</text>
-
-    <!-- Bar 4: 14,826 TPS -->
-    <rect x="586" y="49" width="96" height="185" rx="6" fill="var(--bv-good)" />
-    <text x="634" y="37" text-anchor="middle" fill="var(--bv-good-ink)" font-size="13.5" font-weight="700">14,826 TPS (30.7×)</text>
-    <text x="634" y="256" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12" font-weight="700">4. + 재고 분리·락 제거</text>
-    <text x="634" y="274" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11">20초 피크 실패 0%</text>
+   <!-- Horizontal grid lines -->
+   <g stroke="var(--bv-grid)" stroke-width="1">
+   <line x1="76" y1="34" x2="724" y2="34" />
+   <line x1="76" y1="84" x2="724" y2="84" />
+   <line x1="76" y1="134" x2="724" y2="134" />
+   <line x1="76" y1="184" x2="724" y2="184" />
+   <line x1="76" y1="234" x2="724" y2="234" />
+   </g>
+   <!-- Y-axis labels -->
+   <g fill="var(--bv-muted)" font-size="11.5" text-anchor="end">
+   <text x="66" y="38">16,000</text>
+   <text x="66" y="88">12,000</text>
+   <text x="66" y="138">8,000</text>
+   <text x="66" y="188">4,000</text>
+   <text x="66" y="238">0</text>
+   </g>
+   <!-- Bar 1: 482 TPS -->
+   <rect x="118" y="226" width="96" height="8" rx="3" fill="var(--bv-bad)" />
+   <text x="166" y="216" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="700">482 TPS</text>
+   <text x="166" y="256" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">1. 복합 인덱스</text>
+   <text x="166" y="274" text-anchor="middle" fill="var(--bv-muted)" font-size="11">DB 커넥션 풀 고갈</text>
+   <!-- Bar 2: 1,377 TPS -->
+   <rect x="274" y="217" width="96" height="17" rx="4" fill="var(--bv-muted)" opacity="0.45" />
+   <text x="322" y="207" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">1,377 TPS</text>
+   <text x="322" y="256" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">2. + Redis 1분 캐시</text>
+   <text x="322" y="274" text-anchor="middle" fill="var(--bv-muted)" font-size="11">소켓 왕복 CPU 병목</text>
+   <!-- Bar 3: 3,969 TPS -->
+   <rect x="430" y="184" width="96" height="50" rx="5" fill="var(--bv-good)" opacity="0.42" />
+   <text x="478" y="174" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">3,969 TPS</text>
+   <text x="478" y="256" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">3. + L1 Caffeine 1초</text>
+   <text x="478" y="274" text-anchor="middle" fill="var(--bv-muted)" font-size="11">요청당 CPU -66%</text>
+   <!-- Bar 4: 14,826 TPS -->
+   <rect x="586" y="49" width="96" height="185" rx="6" fill="var(--bv-good)" />
+   <text x="634" y="37" text-anchor="middle" fill="var(--bv-good-ink)" font-size="13.5" font-weight="700">14,826 TPS (30.7×)</text>
+   <text x="634" y="256" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12" font-weight="700">4. + 재고 분리·락 제거</text>
+   <text x="634" y="274" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11">20초 피크 실패 0%</text>
   </svg>
   <div class="bv-banner bv-banner--good">100초 연속 부하 12,134 TPS (121만 건 실패 0%) · 요청당 CPU 시간 1,511µs → 239µs (-84%)</div>
 </figure>
@@ -96,59 +92,52 @@ Redis 앞단에 최종 활성 쿠폰 ID 목록을 딱 **1초**(최대 10,000건)
 
 <figure class="bv-figure">
   <div class="bv-header">
-    <p class="bv-title">최종 상품 상세 조회 파이프라인과 2계층 캐시 구조</p>
-    <p class="bv-subtitle">변동이 잦은 재고는 경량 경로로 분리하고, 핫키 조회는 L1 로컬 메모리(1초)에서 흡수해 네트워크·DB 왕복을 걷어냅니다.</p>
+   <p class="bv-title">최종 상품 상세 조회 파이프라인과 2계층 캐시 구조</p>
+   <p class="bv-subtitle">변동이 잦은 재고는 경량 경로로 분리하고, 핫키 조회는 L1 로컬 메모리(1초)에서 흡수해 네트워크·DB 왕복을 걷어낸다.</p>
   </div>
   <svg class="bv-svg" viewBox="0 0 760 258" role="img" aria-label="서블릿 필터·JVM 계층에서 1번 L1 Caffeine 1초 로컬 캐시가 초당 수천 건 조회를 메모리에서 흡수하고, L2 Redis와 MySQL 원본을 보호하며, 2번 실시간 재고는 별도 경량 API로 분리한 구조">
-    <!-- Stage 1 -->
-    <rect x="16" y="18" width="168" height="156" rx="12" fill="var(--bv-group)" stroke="var(--bv-border)" />
-    <text x="100" y="44" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">필터 · JVM 계층</text>
-    <rect x="28" y="58" width="144" height="102" rx="9" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="100" y="84" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="500">락 없는 요청 ID 생성</text>
-    <text x="100" y="107" text-anchor="middle" fill="var(--bv-muted)" font-size="11">오류·지연만 비동기 로깅</text>
-    <text x="100" y="129" text-anchor="middle" fill="var(--bv-muted)" font-size="11">불필요한 필터 측정 끔</text>
-    <text x="100" y="148" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">객체 헤더 메모리 압축</text>
-
-    <line x1="188" y1="96" x2="200" y2="96" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
-
-    <!-- Stage 2: L1 Caffeine (Badge 1) -->
-    <rect x="204" y="18" width="168" height="156" rx="12" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
-    <circle cx="216" cy="18" r="11" fill="var(--bv-good)" />
-    <text x="216" y="22" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">1</text>
-    <text x="292" y="44" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">L1 로컬 캐시 (1초)</text>
-    <rect x="216" y="58" width="144" height="102" rx="9" fill="var(--bv-node)" stroke="var(--bv-good-border)" />
-    <text x="288" y="84" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11.5" font-weight="600">상품 상세 · 쿠폰 ID</text>
-    <text x="288" y="107" text-anchor="middle" fill="var(--bv-muted)" font-size="11">수천 건을 메모리에서 즉시 응답</text>
-    <text x="288" y="129" text-anchor="middle" fill="var(--bv-muted)" font-size="11">소켓 왕복 · 역직렬화 제거</text>
-    <text x="288" y="148" text-anchor="middle" fill="var(--bv-good-ink)" font-size="10.5">만료 순간에도 1건만 뒷단 통과</text>
-
-    <line x1="376" y1="96" x2="388" y2="96" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
-
-    <!-- Stage 3: L2 Redis -->
-    <rect x="392" y="18" width="168" height="156" rx="12" fill="var(--bv-group)" stroke="var(--bv-border)" />
-    <text x="476" y="44" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">L2 공유 캐시 (Redis)</text>
-    <rect x="404" y="58" width="144" height="102" rx="9" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="476" y="84" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="500">상품 상세 (24시간)</text>
-    <text x="476" y="107" text-anchor="middle" fill="var(--bv-muted)" font-size="11">쿠폰 대상 목록 (1분)</text>
-    <text x="476" y="129" text-anchor="middle" fill="var(--bv-muted)" font-size="11">상품 수정 시 즉시 삭제</text>
-    <text x="476" y="148" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">장애가 나도 조용히 DB로 우회</text>
-
-    <line x1="564" y1="96" x2="576" y2="96" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
-
-    <!-- Stage 4: MySQL -->
-    <rect x="580" y="18" width="164" height="156" rx="12" fill="var(--bv-group)" stroke="var(--bv-border)" />
-    <text x="662" y="44" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">MySQL 원본</text>
-    <rect x="592" y="58" width="140" height="102" rx="9" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="662" y="84" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="500">쿠폰 대상 복합 인덱스</text>
-    <text x="662" y="107" text-anchor="middle" fill="var(--bv-muted)" font-size="11">스캔 1,000행 → 1행</text>
-    <text x="662" y="129" text-anchor="middle" fill="var(--bv-muted)" font-size="11">조회 17.5만 → 14회</text>
-    <text x="662" y="148" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">캐시가 비었을 때만 접근</text>
-
-    <!-- Bottom Separation Note (Badge 2) -->
-    <rect x="16" y="194" width="728" height="48" rx="10" fill="var(--bv-node)" stroke="var(--bv-good-border)" />
-    <circle cx="28" cy="194" r="11" fill="var(--bv-good)" />
-    <text x="28" y="198" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">2</text>
-    <text x="384" y="223" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="500">수명 분리 · 시시각각 바뀌는 재고 수량은 상세 응답에서 덜어내 경량 /stock API와 결제 시점 DB 검증으로 분리</text>
+   <!-- Stage 1 -->
+   <rect x="16" y="18" width="168" height="156" rx="12" fill="var(--bv-group)" stroke="var(--bv-border)" />
+   <text x="100" y="44" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">필터 · JVM 계층</text>
+   <rect x="28" y="58" width="144" height="102" rx="9" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <text x="100" y="84" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="500">락 없는 요청 ID 생성</text>
+   <text x="100" y="107" text-anchor="middle" fill="var(--bv-muted)" font-size="11">오류·지연만 비동기 로깅</text>
+   <text x="100" y="129" text-anchor="middle" fill="var(--bv-muted)" font-size="11">불필요한 필터 측정 끔</text>
+   <text x="100" y="148" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">객체 헤더 메모리 압축</text>
+   <line x1="188" y1="96" x2="200" y2="96" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
+   <!-- Stage 2: L1 Caffeine (Badge 1) -->
+   <rect x="204" y="18" width="168" height="156" rx="12" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+   <circle cx="216" cy="18" r="11" fill="var(--bv-good)" />
+   <text x="216" y="22" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">1</text>
+   <text x="292" y="44" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">L1 로컬 캐시 (1초)</text>
+   <rect x="216" y="58" width="144" height="102" rx="9" fill="var(--bv-node)" stroke="var(--bv-good-border)" />
+   <text x="288" y="84" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11.5" font-weight="600">상품 상세 · 쿠폰 ID</text>
+   <text x="288" y="107" text-anchor="middle" fill="var(--bv-muted)" font-size="11">수천 건을 메모리에서 즉시 응답</text>
+   <text x="288" y="129" text-anchor="middle" fill="var(--bv-muted)" font-size="11">소켓 왕복 · 역직렬화 제거</text>
+   <text x="288" y="148" text-anchor="middle" fill="var(--bv-good-ink)" font-size="10.5">만료 순간에도 1건만 뒷단 통과</text>
+   <line x1="376" y1="96" x2="388" y2="96" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
+   <!-- Stage 3: L2 Redis -->
+   <rect x="392" y="18" width="168" height="156" rx="12" fill="var(--bv-group)" stroke="var(--bv-border)" />
+   <text x="476" y="44" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">L2 공유 캐시 (Redis)</text>
+   <rect x="404" y="58" width="144" height="102" rx="9" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <text x="476" y="84" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="500">상품 상세 (24시간)</text>
+   <text x="476" y="107" text-anchor="middle" fill="var(--bv-muted)" font-size="11">쿠폰 대상 목록 (1분)</text>
+   <text x="476" y="129" text-anchor="middle" fill="var(--bv-muted)" font-size="11">상품 수정 시 즉시 삭제</text>
+   <text x="476" y="148" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">장애가 나도 조용히 DB로 우회</text>
+   <line x1="564" y1="96" x2="576" y2="96" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
+   <!-- Stage 4: MySQL -->
+   <rect x="580" y="18" width="164" height="156" rx="12" fill="var(--bv-group)" stroke="var(--bv-border)" />
+   <text x="662" y="44" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">MySQL 원본</text>
+   <rect x="592" y="58" width="140" height="102" rx="9" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <text x="662" y="84" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="500">쿠폰 대상 복합 인덱스</text>
+   <text x="662" y="107" text-anchor="middle" fill="var(--bv-muted)" font-size="11">스캔 1,000행 → 1행</text>
+   <text x="662" y="129" text-anchor="middle" fill="var(--bv-muted)" font-size="11">조회 17.5만 → 14회</text>
+   <text x="662" y="148" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">캐시가 비었을 때만 접근</text>
+   <!-- Bottom Separation Note (Badge 2) -->
+   <rect x="16" y="194" width="728" height="48" rx="10" fill="var(--bv-node)" stroke="var(--bv-good-border)" />
+   <circle cx="28" cy="194" r="11" fill="var(--bv-good)" />
+   <text x="28" y="198" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">2</text>
+   <text x="384" y="223" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="500">수명 분리 · 시시각각 바뀌는 재고 수량은 상세 응답에서 덜어내 경량 /stock API와 결제 시점 DB 검증으로 분리</text>
   </svg>
 </figure>
 
@@ -205,41 +194,36 @@ private static String resolveRequestId(final HttpServletRequest request) {
 
 <figure class="bv-figure">
   <div class="bv-header">
-    <p class="bv-title">기동 직후 자체 HTTP 웜업과 Readiness 트래픽 게이트</p>
-    <p class="bv-subtitle">ApplicationRunner가 끝날 때까지 Readiness가 열리지 않는 Spring Boot 생명주기로 예열 전 트래픽 유입을 차단합니다.</p>
+   <p class="bv-title">기동 직후 자체 HTTP 웜업과 Readiness 트래픽 게이트</p>
+   <p class="bv-subtitle">ApplicationRunner가 끝날 때까지 Readiness가 열리지 않는 Spring Boot 생명주기로 예열 전 트래픽 유입을 차단한다.</p>
   </div>
   <svg class="bv-svg" viewBox="0 0 760 218" role="img" aria-label="컨테이너 기동 중에는 Readiness 503으로 외부 트래픽을 막고, AppWarmupRunner가 로컬 루프백으로 HTTP 2,000건을 쏘아 서블릿부터 직렬화까지 예열한 뒤에만 Readiness 200 UP으로 트래픽을 개방하는 흐름도">
-    <!-- Step 1 -->
-    <rect x="16" y="14" width="220" height="134" rx="14" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
-    <text x="126" y="42" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="700">1. 기동 · 외부 트래픽 차단</text>
-    <rect x="30" y="56" width="192" height="76" rx="10" fill="var(--bv-node)" stroke="var(--bv-bad-border)" />
-    <text x="126" y="80" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="600">AOT Cache 기동 (13.5s → 8.7s)</text>
-    <text x="126" y="100" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11.5" font-weight="600">/health/readiness → 503</text>
-    <text x="126" y="118" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">로드 밸런서 라우팅 대기</text>
-
-    <line x1="242" y1="81" x2="262" y2="81" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
-
-    <!-- Step 2 -->
-    <rect x="268" y="14" width="224" height="134" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
-    <text x="380" y="42" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">2. AppWarmupRunner 예열</text>
-    <rect x="282" y="56" width="196" height="76" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="380" y="80" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="600">127.0.0.1 루프백 HTTP 2,000건</text>
-    <text x="380" y="100" text-anchor="middle" fill="var(--bv-muted)" font-size="11">공개 조회 API 7종 · 동시성 10</text>
-    <text x="380" y="118" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">Tomcat ~ 필터 ~ Jackson ~ JPA 예열</text>
-
-    <line x1="498" y1="81" x2="518" y2="81" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
-
-    <!-- Step 3 -->
-    <rect x="524" y="14" width="220" height="134" rx="14" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
-    <text x="634" y="42" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">3. Readiness 개방 · 투입</text>
-    <rect x="538" y="56" width="192" height="76" rx="10" fill="var(--bv-node)" stroke="var(--bv-good-border)" />
-    <text x="634" y="80" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11.5" font-weight="700">/health/readiness → 200 UP</text>
-    <text x="634" y="100" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="600">첫 10초 p95 2,556ms → 33.0ms</text>
-    <text x="634" y="118" text-anchor="middle" fill="var(--bv-good-ink)" font-size="10.5">200ms 초과 · 누락 요청 0.0%</text>
-
-    <!-- Bottom Guard -->
-    <rect x="16" y="164" width="728" height="42" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="380" y="190" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5" font-weight="500">기동 보호 안전장치 · 상대 경로만 허용(SSRF 차단) · 단건 2초 / 전체 15초 타임아웃 · 본문 즉시 폐기 및 기동 실패 격리</text>
+   <!-- Step 1 -->
+   <rect x="16" y="14" width="220" height="134" rx="14" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+   <text x="126" y="42" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="700">1. 기동 · 외부 트래픽 차단</text>
+   <rect x="30" y="56" width="192" height="76" rx="10" fill="var(--bv-node)" stroke="var(--bv-bad-border)" />
+   <text x="126" y="80" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="600">AOT Cache 기동 (13.5s → 8.7s)</text>
+   <text x="126" y="100" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11.5" font-weight="600">/health/readiness → 503</text>
+   <text x="126" y="118" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">로드 밸런서 라우팅 대기</text>
+   <line x1="242" y1="81" x2="262" y2="81" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+   <!-- Step 2 -->
+   <rect x="268" y="14" width="224" height="134" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+   <text x="380" y="42" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">2. AppWarmupRunner 예열</text>
+   <rect x="282" y="56" width="196" height="76" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <text x="380" y="80" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="600">127.0.0.1 루프백 HTTP 2,000건</text>
+   <text x="380" y="100" text-anchor="middle" fill="var(--bv-muted)" font-size="11">공개 조회 API 7종 · 동시성 10</text>
+   <text x="380" y="118" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">Tomcat ~ 필터 ~ Jackson ~ JPA 예열</text>
+   <line x1="498" y1="81" x2="518" y2="81" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+   <!-- Step 3 -->
+   <rect x="524" y="14" width="220" height="134" rx="14" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+   <text x="634" y="42" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">3. Readiness 개방 · 투입</text>
+   <rect x="538" y="56" width="192" height="76" rx="10" fill="var(--bv-node)" stroke="var(--bv-good-border)" />
+   <text x="634" y="80" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11.5" font-weight="700">/health/readiness → 200 UP</text>
+   <text x="634" y="100" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="600">첫 10초 p95 2,556ms → 33.0ms</text>
+   <text x="634" y="118" text-anchor="middle" fill="var(--bv-good-ink)" font-size="10.5">200ms 초과 · 누락 요청 0.0%</text>
+   <!-- Bottom Guard -->
+   <rect x="16" y="164" width="728" height="42" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <text x="380" y="190" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5" font-weight="500">기동 보호 안전장치 · 상대 경로만 허용(SSRF 차단) · 단건 2초 / 전체 15초 타임아웃 · 본문 즉시 폐기 및 기동 실패 격리</text>
   </svg>
 </figure>
 
@@ -253,56 +237,53 @@ private static String resolveRequestId(final HttpServletRequest request) {
 
 <figure class="bv-figure">
   <div class="bv-header">
-    <p class="bv-title">컨테이너 기동부터 응답 완전 안정화까지의 단계별 시간 분할 (10회 중앙값)</p>
-    <p class="bv-subtitle">새로 추가된 자체 HTTP 예열 구간을 포함하더라도, AOT Cache가 앞단 기동 시간을 덜어 주어 전체 안정화 시간이 22.6초에서 18.5초로 줄어듭니다.</p>
+   <p class="bv-title">컨테이너 기동부터 응답 완전 안정화까지의 단계별 시간 분할 (10회 중앙값)</p>
+   <p class="bv-subtitle">새로 추가된 자체 HTTP 예열 구간을 포함하더라도, AOT Cache가 앞단 기동 시간을 덜어 주어 전체 안정화 시간이 22.6초에서 18.5초로 줄어든다.</p>
   </div>
   <svg class="bv-svg" viewBox="0 0 760 248" role="img" aria-label="웜업이 없을 때는 기동 13.5초 뒤 실트래픽 불안정 구간 9.1초가 이어져 총 22.6초가 걸리고 160건이 누락되지만, AOT Cache와 자체 HTTP 웜업을 결합하면 기동과 2,000건 예열을 8.7초 안에 마치고 개방 직후 p95 33.0ms로 총 18.5초에 안정화되는 단계별 시간 분할 차트">
-    <!-- Time Axis -->
-    <g fill="var(--bv-muted)" font-size="11.5" text-anchor="middle">
-      <text x="148" y="20">0초</text>
-      <text x="268" y="20">5초</text>
-      <text x="388" y="20">10초</text>
-      <text x="508" y="20">15초</text>
-      <text x="628" y="20">20초</text>
-      <text x="712" y="20">23.5초</text>
-    </g>
-    <g stroke="var(--bv-grid)" stroke-width="1">
-      <line x1="148" y1="28" x2="148" y2="226" />
-      <line x1="268" y1="28" x2="268" y2="226" />
-      <line x1="388" y1="28" x2="388" y2="226" />
-      <line x1="508" y1="28" x2="508" y2="226" />
-      <line x1="628" y1="28" x2="628" y2="226" />
-    </g>
-
-    <!-- Row 1: No Warmup (13.5s + 9.1s = 22.6s) -> 24px per sec -->
-    <text x="16" y="64" fill="var(--bv-ink)" font-size="12.5" font-weight="700">웜업 없음</text>
-    <text x="16" y="82" fill="var(--bv-muted)" font-size="11.5">총 22.6초</text>
-    <rect x="148" y="42" width="324" height="52" rx="6" fill="var(--bv-node)" stroke="var(--bv-border-strong)" />
-    <text x="310" y="65" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">일반 앱 기동 (13.5초)</text>
-    <text x="310" y="83" text-anchor="middle" fill="var(--bv-muted)" font-size="11">예열 없이 즉시 문 개방</text>
-    <rect x="474" y="42" width="216" height="52" rx="6" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
-    <text x="582" y="65" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12" font-weight="700">실트래픽 불안정 (9.1초)</text>
-    <text x="582" y="83" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11">첫 10초 p95 2,556ms · 160건 누락</text>
-
-    <!-- Row 2: Self HTTP Warmup Only (13.2s Ready incl warmup + 8.9s post = 22.1s) -->
-    <text x="16" y="132" fill="var(--bv-ink)" font-size="12.5" font-weight="600">자체 웜업 단독</text>
-    <text x="16" y="150" fill="var(--bv-muted)" font-size="11.5">총 22.1초</text>
-    <rect x="148" y="110" width="317" height="52" rx="6" fill="var(--bv-node)" stroke="var(--bv-border-strong)" />
-    <text x="306" y="133" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">기동 + 루프백 2,000건 예열 (13.2초)</text>
-    <text x="306" y="151" text-anchor="middle" fill="var(--bv-muted)" font-size="11">Readiness 503으로 외부 유입 대기</text>
-    <rect x="467" y="110" width="211" height="52" rx="6" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
-    <text x="572" y="133" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12" font-weight="600">개방 직후 안정화 (8.9초)</text>
-    <text x="572" y="151" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11">첫 10초 p95 26.6ms · 누락 0건</text>
-
-    <!-- Row 3: AOT Cache + Self HTTP Warmup (8.7s Ready + 9.8s post = 18.5s) -->
-    <text x="16" y="200" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">AOT + 자체 웜업</text>
-    <text x="16" y="218" fill="var(--bv-good-ink)" font-size="11.5" font-weight="600">총 18.5초 (-18%)</text>
-    <rect x="148" y="178" width="209" height="52" rx="6" fill="var(--bv-node)" stroke="var(--bv-good-border)" />
-    <text x="252" y="201" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="700">AOT 기동 + 예열 완료 (8.7초)</text>
-    <text x="252" y="219" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">앞단 기동 -4.5초 단축</text>
-    <rect x="359" y="178" width="233" height="52" rx="6" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
-    <text x="475" y="201" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12" font-weight="700">개방 직후 안정화 (9.8초)</text>
-    <text x="475" y="219" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11">첫 10초 p95 33.0ms · 누락 0건</text>
+   <!-- Time Axis -->
+   <g fill="var(--bv-muted)" font-size="11.5" text-anchor="middle">
+   <text x="148" y="20">0초</text>
+   <text x="268" y="20">5초</text>
+   <text x="388" y="20">10초</text>
+   <text x="508" y="20">15초</text>
+   <text x="628" y="20">20초</text>
+   <text x="712" y="20">23.5초</text>
+   </g>
+   <g stroke="var(--bv-grid)" stroke-width="1">
+   <line x1="148" y1="28" x2="148" y2="226" />
+   <line x1="268" y1="28" x2="268" y2="226" />
+   <line x1="388" y1="28" x2="388" y2="226" />
+   <line x1="508" y1="28" x2="508" y2="226" />
+   <line x1="628" y1="28" x2="628" y2="226" />
+   </g>
+   <!-- Row 1: No Warmup (13.5s + 9.1s = 22.6s) -> 24px per sec -->
+   <text x="16" y="64" fill="var(--bv-ink)" font-size="12.5" font-weight="700">웜업 없음</text>
+   <text x="16" y="82" fill="var(--bv-muted)" font-size="11.5">총 22.6초</text>
+   <rect x="148" y="42" width="324" height="52" rx="6" fill="var(--bv-node)" stroke="var(--bv-border-strong)" />
+   <text x="310" y="65" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">일반 앱 기동 (13.5초)</text>
+   <text x="310" y="83" text-anchor="middle" fill="var(--bv-muted)" font-size="11">예열 없이 즉시 문 개방</text>
+   <rect x="474" y="42" width="216" height="52" rx="6" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+   <text x="582" y="65" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12" font-weight="700">실트래픽 불안정 (9.1초)</text>
+   <text x="582" y="83" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11">첫 10초 p95 2,556ms · 160건 누락</text>
+   <!-- Row 2: Self HTTP Warmup Only (13.2s Ready incl warmup + 8.9s post = 22.1s) -->
+   <text x="16" y="132" fill="var(--bv-ink)" font-size="12.5" font-weight="600">자체 웜업 단독</text>
+   <text x="16" y="150" fill="var(--bv-muted)" font-size="11.5">총 22.1초</text>
+   <rect x="148" y="110" width="317" height="52" rx="6" fill="var(--bv-node)" stroke="var(--bv-border-strong)" />
+   <text x="306" y="133" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">기동 + 루프백 2,000건 예열 (13.2초)</text>
+   <text x="306" y="151" text-anchor="middle" fill="var(--bv-muted)" font-size="11">Readiness 503으로 외부 유입 대기</text>
+   <rect x="467" y="110" width="211" height="52" rx="6" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+   <text x="572" y="133" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12" font-weight="600">개방 직후 안정화 (8.9초)</text>
+   <text x="572" y="151" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11">첫 10초 p95 26.6ms · 누락 0건</text>
+   <!-- Row 3: AOT Cache + Self HTTP Warmup (8.7s Ready + 9.8s post = 18.5s) -->
+   <text x="16" y="200" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">AOT + 자체 웜업</text>
+   <text x="16" y="218" fill="var(--bv-good-ink)" font-size="11.5" font-weight="600">총 18.5초 (-18%)</text>
+   <rect x="148" y="178" width="209" height="52" rx="6" fill="var(--bv-node)" stroke="var(--bv-good-border)" />
+   <text x="252" y="201" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="700">AOT 기동 + 예열 완료 (8.7초)</text>
+   <text x="252" y="219" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">앞단 기동 -4.5초 단축</text>
+   <rect x="359" y="178" width="233" height="52" rx="6" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+   <text x="475" y="201" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12" font-weight="700">개방 직후 안정화 (9.8초)</text>
+   <text x="475" y="219" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11">첫 10초 p95 33.0ms · 누락 0건</text>
   </svg>
 </figure>
 

@@ -45,50 +45,42 @@ public class RequestProfileSyncUseCase {
 
 <figure class="bv-figure">
   <div class="bv-header">
-    <p class="bv-title">온보딩 프로필 단일 작업 Outbox와 실행 시점 재검증</p>
-    <p class="bv-subtitle">외부 HTTP 호출을 요청 트랜잭션 밖으로 분리하고, 비동기 전송 직전에 동의 상태와 최신 수정 번호를 다시 확인합니다.</p>
+   <p class="bv-title">온보딩 프로필 단일 작업 Outbox와 실행 시점 재검증</p>
+   <p class="bv-subtitle">외부 HTTP 호출을 요청 트랜잭션 밖으로 분리하고, 비동기 전송 직전에 동의 상태와 최신 수정 번호를 다시 확인한다.</p>
   </div>
   <svg class="bv-svg" viewBox="0 0 760 286" role="img" aria-label="1번 온보딩 요청 시 MySQL에 취향과 사용자당 1건의 Outbox 작업만 저장하고 즉시 응답한 뒤, 2번 비동기 워커가 동의·계정 상태와 수정 번호를 재확인해 AI 서버에 PUT으로 동기화하는 구조도">
-    <!-- Left Group: Onboarding Request Transaction (Badge 1) -->
-    <rect x="18" y="16" width="324" height="168" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
-    <circle cx="30" cy="16" r="11" fill="var(--bv-good)" />
-    <text x="30" y="20" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">1</text>
-    <text x="48" y="40" fill="var(--bv-muted)" font-size="12" font-weight="600">온보딩 요청 트랜잭션 (MySQL)</text>
-
-    <rect x="36" y="52" width="288" height="54" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="180" y="75" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">취향 저장 + 할 일 1건으로 합치기</text>
-    <text x="180" y="93" text-anchor="middle" fill="var(--bv-muted)" font-size="11">여러 번 고쳐도 대기 작업은 1건만 유지</text>
-
-    <rect x="36" y="118" width="288" height="52" rx="10" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
-    <text x="180" y="140" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="600">즉시 완료 응답 (외부 호출 분리)</text>
-    <text x="180" y="158" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11">AI 서버가 멈춰도 회원가입은 막히지 않는다</text>
-
-    <!-- Connector -->
-    <line x1="348" y1="79" x2="404" y2="79" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
-    <text x="376" y="67" text-anchor="middle" fill="var(--bv-muted)" font-size="11" font-weight="600">뒤에서 읽기</text>
-
-    <!-- Right Group: Async Worker & AI Server (Badge 2) -->
-    <rect x="410" y="16" width="332" height="168" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
-    <circle cx="422" cy="16" r="11" fill="var(--bv-good)" />
-    <text x="422" y="20" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">2</text>
-    <text x="440" y="40" fill="var(--bv-muted)" font-size="12" font-weight="600">비동기 워커 → 외부 AI 프로필 덮어쓰기</text>
-
-    <rect x="428" y="52" width="296" height="54" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="576" y="75" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">동의·계정 다시 확인 후 최신본 전송</text>
-    <text x="576" y="93" text-anchor="middle" fill="var(--bv-muted)" font-size="11">중간 수정은 건너뛰고 가장 최신 상태만 보낸다</text>
-
-    <rect x="428" y="118" width="296" height="52" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="576" y="140" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">수정 번호가 그대로일 때만 완료 도장</text>
-    <text x="576" y="158" text-anchor="middle" fill="var(--bv-muted)" font-size="11">보내는 도중 새로 고친 내용이 묻히지 않게 보호</text>
-
-    <!-- Bottom Guard Row -->
-    <rect x="18" y="200" width="352" height="68" rx="12" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
-    <text x="194" y="228" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12" font-weight="600">Blocked · 기다리는 동안 동의 철회 · 탈퇴</text>
-    <text x="194" y="248" text-anchor="middle" fill="var(--bv-muted)" font-size="11">보내기 직전 재확인으로 외부 전송 즉시 중단</text>
-
-    <rect x="390" y="200" width="352" height="68" rx="12" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="566" y="228" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">AI 서버가 아플 때는 간격을 넓혀 재시도</text>
-    <text x="566" y="248" text-anchor="middle" fill="var(--bv-muted)" font-size="11">30초 → 최대 15분까지 늘려 가며 복구될 때까지 보관</text>
+   <!-- Left Group: Onboarding Request Transaction (Badge 1) -->
+   <rect x="18" y="16" width="324" height="168" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+   <circle cx="30" cy="16" r="11" fill="var(--bv-good)" />
+   <text x="30" y="20" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">1</text>
+   <text x="48" y="40" fill="var(--bv-muted)" font-size="12" font-weight="600">온보딩 요청 트랜잭션 (MySQL)</text>
+   <rect x="36" y="52" width="288" height="54" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <text x="180" y="75" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">취향 저장 + 할 일 1건으로 합치기</text>
+   <text x="180" y="93" text-anchor="middle" fill="var(--bv-muted)" font-size="11">여러 번 고쳐도 대기 작업은 1건만 유지</text>
+   <rect x="36" y="118" width="288" height="52" rx="10" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+   <text x="180" y="140" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="600">즉시 완료 응답 (외부 호출 분리)</text>
+   <text x="180" y="158" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11">AI 서버가 멈춰도 회원가입은 막히지 않는다</text>
+   <!-- Connector -->
+   <line x1="348" y1="79" x2="404" y2="79" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+   <text x="376" y="67" text-anchor="middle" fill="var(--bv-muted)" font-size="11" font-weight="600">뒤에서 읽기</text>
+   <!-- Right Group: Async Worker & AI Server (Badge 2) -->
+   <rect x="410" y="16" width="332" height="168" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+   <circle cx="422" cy="16" r="11" fill="var(--bv-good)" />
+   <text x="422" y="20" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">2</text>
+   <text x="440" y="40" fill="var(--bv-muted)" font-size="12" font-weight="600">비동기 워커 → 외부 AI 프로필 덮어쓰기</text>
+   <rect x="428" y="52" width="296" height="54" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <text x="576" y="75" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">동의·계정 다시 확인 후 최신본 전송</text>
+   <text x="576" y="93" text-anchor="middle" fill="var(--bv-muted)" font-size="11">중간 수정은 건너뛰고 가장 최신 상태만 보낸다</text>
+   <rect x="428" y="118" width="296" height="52" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <text x="576" y="140" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">수정 번호가 그대로일 때만 완료 도장</text>
+   <text x="576" y="158" text-anchor="middle" fill="var(--bv-muted)" font-size="11">보내는 도중 새로 고친 내용이 묻히지 않게 보호</text>
+   <!-- Bottom Guard Row -->
+   <rect x="18" y="200" width="352" height="68" rx="12" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+   <text x="194" y="228" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12" font-weight="600">Blocked · 기다리는 동안 동의 철회 · 탈퇴</text>
+   <text x="194" y="248" text-anchor="middle" fill="var(--bv-muted)" font-size="11">보내기 직전 재확인으로 외부 전송 즉시 중단</text>
+   <rect x="390" y="200" width="352" height="68" rx="12" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <text x="566" y="228" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">AI 서버가 아플 때는 간격을 넓혀 재시도</text>
+   <text x="566" y="248" text-anchor="middle" fill="var(--bv-muted)" font-size="11">30초 → 최대 15분까지 늘려 가며 복구될 때까지 보관</text>
   </svg>
   <div class="bv-banner bv-banner--good">사용자당 단일 작업 병합(PUT 스냅샷)으로 중복 외부 호출과 이벤트 순서 역전 문제를 동시에 제거</div>
 </figure>
@@ -109,47 +101,42 @@ public class RequestProfileSyncUseCase {
 
 <figure class="bv-figure">
   <div class="bv-header">
-    <p class="bv-title">내부 도서 ID와 외부 ISBN-13 연동 번역·격리 경계</p>
-    <p class="bv-subtitle">내부 거래 도메인의 기본키는 그대로 지키고, AI 서버와 통신하는 경계에서만 1:1 검증 번역과 크기 예산을 강제합니다.</p>
+   <p class="bv-title">내부 도서 ID와 외부 ISBN-13 연동 번역·격리 경계</p>
+   <p class="bv-subtitle">내부 거래 도메인의 기본키는 그대로 지키고, AI 서버와 통신하는 경계에서만 1:1 검증 번역과 크기 예산을 강제한다.</p>
   </div>
   <svg class="bv-svg" viewBox="0 0 760 248" role="img" aria-label="서점 백엔드의 내부 도서 ID와 외부 AI 서버의 ISBN-13 사이에서 체크 디지트와 1대1 매핑, 4KB 및 64KiB 요청 예산을 검증하고 오염된 ISBN 도서를 연동 대상에서만 격리하는 경계 다이어그램">
-    <!-- Left: Backend Domain -->
-    <rect x="18" y="14" width="212" height="156" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
-    <text x="36" y="38" fill="var(--bv-muted)" font-size="12" font-weight="600">서점 백엔드 도메인</text>
-    <rect x="34" y="50" width="180" height="48" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="124" y="71" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">내부 식별자 (book_id)</text>
-    <text x="124" y="88" text-anchor="middle" fill="var(--bv-muted)" font-size="11">주문 · 리뷰 · 내 서재 외래키</text>
-    <rect x="34" y="108" width="180" height="48" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="124" y="129" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">실시간 재고 · 판매 상태</text>
-    <text x="124" y="146" text-anchor="middle" fill="var(--bv-muted)" font-size="11">추천 수신 후 판매 가능 재계산</text>
-
-    <line x1="236" y1="92" x2="266" y2="92" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
-
-    <!-- Center: Translation Boundary -->
-    <rect x="272" y="14" width="232" height="156" rx="14" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
-    <text x="290" y="38" fill="var(--bv-good-ink)" font-size="12" font-weight="600">ISBN-13 번역 · 예산 경계</text>
-    <rect x="288" y="50" width="200" height="48" rx="10" fill="var(--bv-node)" stroke="var(--bv-good-border)" />
-    <text x="388" y="71" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12" font-weight="600">978/979 체크 디지트 · 1:1 매핑</text>
-    <text x="388" y="88" text-anchor="middle" fill="var(--bv-muted)" font-size="11">정확히 한 권에만 대응할 때 허용</text>
-    <rect x="288" y="108" width="200" height="48" rx="10" fill="var(--bv-node)" stroke="var(--bv-good-border)" />
-    <text x="388" y="129" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12" font-weight="600">GET 4KB · POST 64KiB 예산</text>
-    <text x="388" y="146" text-anchor="middle" fill="var(--bv-muted)" font-size="11">초과 시 오래된 이력부터 절삭</text>
-
-    <line x1="510" y1="92" x2="540" y2="92" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
-
-    <!-- Right: External AI Server -->
-    <rect x="546" y="14" width="196" height="156" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
-    <text x="564" y="38" fill="var(--bv-muted)" font-size="12" font-weight="600">외부 AI 서버</text>
-    <rect x="562" y="50" width="164" height="48" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="644" y="71" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">ISBN-13 전용 규격</text>
-    <text x="644" y="88" text-anchor="middle" fill="var(--bv-muted)" font-size="11">추천 피드 · 쇼핑 챗봇</text>
-    <rect x="562" y="108" width="164" height="48" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="644" y="129" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">최근 취향 우선 반영</text>
-    <text x="644" y="146" text-anchor="middle" fill="var(--bv-muted)" font-size="11">번역 불가 시 일반 모드 폴백</text>
-
-    <!-- Bottom Guard -->
-    <rect x="18" y="186" width="724" height="48" rx="12" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
-    <text x="380" y="215" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12" font-weight="600">Blocked · ISBN 누락 · 체크 디지트 오류 · 중복 입력 도서는 카탈로그에서 유지하되 AI 연동 대상에서만 격리</text>
+   <!-- Left: Backend Domain -->
+   <rect x="18" y="14" width="212" height="156" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+   <text x="36" y="38" fill="var(--bv-muted)" font-size="12" font-weight="600">서점 백엔드 도메인</text>
+   <rect x="34" y="50" width="180" height="48" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <text x="124" y="71" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">내부 식별자 (book_id)</text>
+   <text x="124" y="88" text-anchor="middle" fill="var(--bv-muted)" font-size="11">주문 · 리뷰 · 내 서재 외래키</text>
+   <rect x="34" y="108" width="180" height="48" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <text x="124" y="129" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">실시간 재고 · 판매 상태</text>
+   <text x="124" y="146" text-anchor="middle" fill="var(--bv-muted)" font-size="11">추천 수신 후 판매 가능 재계산</text>
+   <line x1="236" y1="92" x2="266" y2="92" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+   <!-- Center: Translation Boundary -->
+   <rect x="272" y="14" width="232" height="156" rx="14" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+   <text x="290" y="38" fill="var(--bv-good-ink)" font-size="12" font-weight="600">ISBN-13 번역 · 예산 경계</text>
+   <rect x="288" y="50" width="200" height="48" rx="10" fill="var(--bv-node)" stroke="var(--bv-good-border)" />
+   <text x="388" y="71" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12" font-weight="600">978/979 체크 디지트 · 1:1 매핑</text>
+   <text x="388" y="88" text-anchor="middle" fill="var(--bv-muted)" font-size="11">정확히 한 권에만 대응할 때 허용</text>
+   <rect x="288" y="108" width="200" height="48" rx="10" fill="var(--bv-node)" stroke="var(--bv-good-border)" />
+   <text x="388" y="129" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12" font-weight="600">GET 4KB · POST 64KiB 예산</text>
+   <text x="388" y="146" text-anchor="middle" fill="var(--bv-muted)" font-size="11">초과 시 오래된 이력부터 절삭</text>
+   <line x1="510" y1="92" x2="540" y2="92" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+   <!-- Right: External AI Server -->
+   <rect x="546" y="14" width="196" height="156" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+   <text x="564" y="38" fill="var(--bv-muted)" font-size="12" font-weight="600">외부 AI 서버</text>
+   <rect x="562" y="50" width="164" height="48" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <text x="644" y="71" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">ISBN-13 전용 규격</text>
+   <text x="644" y="88" text-anchor="middle" fill="var(--bv-muted)" font-size="11">추천 피드 · 쇼핑 챗봇</text>
+   <rect x="562" y="108" width="164" height="48" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <text x="644" y="129" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">최근 취향 우선 반영</text>
+   <text x="644" y="146" text-anchor="middle" fill="var(--bv-muted)" font-size="11">번역 불가 시 일반 모드 폴백</text>
+   <!-- Bottom Guard -->
+   <rect x="18" y="186" width="724" height="48" rx="12" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+   <text x="380" y="215" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12" font-weight="600">Blocked · ISBN 누락 · 체크 디지트 오류 · 중복 입력 도서는 카탈로그에서 유지하되 AI 연동 대상에서만 격리</text>
   </svg>
 </figure>
 
@@ -185,49 +172,42 @@ public static Optional<String> normalize(final String value) {
 
 <figure class="bv-figure">
   <div class="bv-header">
-    <p class="bv-title">챗봇 SSE 스트리밍: 미리보기(delta)와 DB 저장 후 확정(done) 분리</p>
-    <p class="bv-subtitle">글자 조각은 즉시 흘려보내 체감 대기를 줄이고, 최종 완료 신호는 MySQL 커밋 이후에만 발행합니다.</p>
+   <p class="bv-title">챗봇 SSE 스트리밍: 미리보기(delta)와 DB 저장 후 확정(done) 분리</p>
+   <p class="bv-subtitle">글자 조각은 즉시 흘려보내 체감 대기를 줄이고, 최종 완료 신호는 MySQL 커밋 이후에만 발행한다.</p>
   </div>
   <svg class="bv-svg" viewBox="0 0 760 266" role="img" aria-label="외부 LLM 스트림에서 delta 이벤트는 미리보기로 즉시 전송하되 큐 적체 시 생략 가능하고, 전체 검증과 MySQL 커밋이 끝난 뒤에만 done 확정 이벤트를 보내며 브라우저 연결이 먼저 끊겨도 서버 저장은 완주하는 다이어그램">
-    <!-- Left: Upstream AI Stream -->
-    <rect x="18" y="16" width="176" height="154" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
-    <text x="106" y="44" text-anchor="middle" fill="var(--bv-muted)" font-size="12" font-weight="600">외부 LLM 스트림 수신</text>
-    <rect x="32" y="58" width="148" height="96" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="106" y="88" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">스트림 크기 상한 가드</text>
-    <text x="106" y="109" text-anchor="middle" fill="var(--bv-muted)" font-size="11">단건 64KiB 상한</text>
-    <text x="106" y="127" text-anchor="middle" fill="var(--bv-muted)" font-size="11">전체 256KiB 상한</text>
-
-    <!-- Track 1: Preview delta -->
-    <path d="M200 72 L232 50" fill="none" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
-    <rect x="238" y="16" width="242" height="68" rx="12" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="359" y="43" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">1. delta 이벤트 (실시간 미리보기)</text>
-    <text x="359" y="63" text-anchor="middle" fill="var(--bv-muted)" font-size="11">큐(&gt;8) 적체 시 중간 조각 생략 허용</text>
-
-    <line x1="486" y1="50" x2="514" y2="50" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
-
-    <rect x="520" y="16" width="222" height="68" rx="12" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="631" y="43" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">말풍선 즉시 렌더링</text>
-    <text x="631" y="63" text-anchor="middle" fill="var(--bv-muted)" font-size="11">X-Accel-Buffering: no 무버퍼</text>
-
-    <!-- Track 2: Commit then done -->
-    <path d="M200 114 L232 136" fill="none" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
-    <rect x="238" y="102" width="242" height="68" rx="12" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
-    <text x="359" y="129" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">2. 도서 검증 + MySQL 커밋</text>
-    <text x="359" y="149" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11">대화 이력 영구 저장 확정 후 진행</text>
-
-    <line x1="486" y1="136" x2="514" y2="136" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
-
-    <rect x="520" y="102" width="222" height="68" rx="12" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
-    <text x="631" y="129" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">done 이벤트 (최종 정답 확정)</text>
-    <text x="631" y="149" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11">메시지 ID 부여 · 새로고침 정합성 보장</text>
-
-    <!-- Bottom Lifecycle Separation -->
-    <rect x="18" y="188" width="724" height="64" rx="12" fill="var(--bv-group)" stroke="var(--bv-border)" />
-    <rect x="34" y="202" width="198" height="36" rx="8" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
-    <text x="133" y="225" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11.5" font-weight="600">브라우저 탭 종료 · SSE 단절</text>
-    <line x1="240" y1="220" x2="268" y2="220" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
-    <text x="504" y="216" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">클라이언트 소켓 쓰기만 중단하고, 업스트림 수신과 MySQL 저장은 끝까지 완주</text>
-    <text x="504" y="236" text-anchor="middle" fill="var(--bv-muted)" font-size="11">이미 생성 비용을 치른 답변이 증발해 재방문 시 질문만 남는 불일치 방지</text>
+   <!-- Left: Upstream AI Stream -->
+   <rect x="18" y="16" width="176" height="154" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+   <text x="106" y="44" text-anchor="middle" fill="var(--bv-muted)" font-size="12" font-weight="600">외부 LLM 스트림 수신</text>
+   <rect x="32" y="58" width="148" height="96" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <text x="106" y="88" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">스트림 크기 상한 가드</text>
+   <text x="106" y="109" text-anchor="middle" fill="var(--bv-muted)" font-size="11">단건 64KiB 상한</text>
+   <text x="106" y="127" text-anchor="middle" fill="var(--bv-muted)" font-size="11">전체 256KiB 상한</text>
+   <!-- Track 1: Preview delta -->
+   <path d="M200 72 L232 50" fill="none" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+   <rect x="238" y="16" width="242" height="68" rx="12" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <text x="359" y="43" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">1. delta 이벤트 (실시간 미리보기)</text>
+   <text x="359" y="63" text-anchor="middle" fill="var(--bv-muted)" font-size="11">큐(&gt;8) 적체 시 중간 조각 생략 허용</text>
+   <line x1="486" y1="50" x2="514" y2="50" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+   <rect x="520" y="16" width="222" height="68" rx="12" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <text x="631" y="43" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">말풍선 즉시 렌더링</text>
+   <text x="631" y="63" text-anchor="middle" fill="var(--bv-muted)" font-size="11">X-Accel-Buffering: no 무버퍼</text>
+   <!-- Track 2: Commit then done -->
+   <path d="M200 114 L232 136" fill="none" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+   <rect x="238" y="102" width="242" height="68" rx="12" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+   <text x="359" y="129" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">2. 도서 검증 + MySQL 커밋</text>
+   <text x="359" y="149" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11">대화 이력 영구 저장 확정 후 진행</text>
+   <line x1="486" y1="136" x2="514" y2="136" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+   <rect x="520" y="102" width="222" height="68" rx="12" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+   <text x="631" y="129" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">done 이벤트 (최종 정답 확정)</text>
+   <text x="631" y="149" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11">메시지 ID 부여 · 새로고침 정합성 보장</text>
+   <!-- Bottom Lifecycle Separation -->
+   <rect x="18" y="188" width="724" height="64" rx="12" fill="var(--bv-group)" stroke="var(--bv-border)" />
+   <rect x="34" y="202" width="198" height="36" rx="8" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+   <text x="133" y="225" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11.5" font-weight="600">브라우저 탭 종료 · SSE 단절</text>
+   <line x1="240" y1="220" x2="268" y2="220" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+   <text x="504" y="216" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">클라이언트 소켓 쓰기만 중단하고, 업스트림 수신과 MySQL 저장은 끝까지 완주</text>
+   <text x="504" y="236" text-anchor="middle" fill="var(--bv-muted)" font-size="11">이미 생성 비용을 치른 답변이 증발해 재방문 시 질문만 남는 불일치 방지</text>
   </svg>
 </figure>
 

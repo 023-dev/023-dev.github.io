@@ -107,49 +107,42 @@ DELETE FROM cart_add_requests WHERE cart_id = ? AND created_at < ?
 
 <figure class="bv-figure">
   <div class="bv-header">
-    <p class="bv-title">만료된 멱등 키 정리 쿼리: 범위 DELETE와 PK 단위 삭제의 잠금 비교</p>
-    <p class="bv-subtitle">지울 행이 0건일 때도 빈 인덱스 구간을 잠그던 쿼리를 잠금 없는 조회 후 단건 삭제로 바꿉니다.</p>
+   <p class="bv-title">만료된 멱등 키 정리 쿼리: 범위 DELETE와 PK 단위 삭제의 잠금 비교</p>
+   <p class="bv-subtitle">지울 행이 0건일 때도 빈 인덱스 구간을 잠그던 쿼리를 잠금 없는 조회 후 단건 삭제로 바꾼다.</p>
   </div>
   <svg class="bv-svg" viewBox="0 0 760 272" role="img" aria-label="AS-IS 범위 조건 DELETE는 삭제할 행이 0건이어도 인덱스 빈 구간에 갭 락을 걸어 다른 회원의 INSERT를 대기시키지만, TO-BE는 잠금 없는 SELECT 후 조회된 PK만 삭제해 이웃 회원의 담기를 전혀 막지 않는 비교 도식">
-    <!-- AS-IS Card -->
-    <rect x="16" y="12" width="352" height="248" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
-    <rect x="32" y="28" width="58" height="22" rx="6" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
-    <text x="61" y="43" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11" font-weight="700">AS-IS</text>
-    <text x="100" y="44" fill="var(--bv-ink)" font-size="13" font-weight="700">범위 조건(created_at &lt; ?) 바로 삭제</text>
-
-    <rect x="36" y="68" width="312" height="72" rx="10" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
-    <circle cx="36" cy="68" r="11" fill="var(--bv-bad)" />
-    <text x="36" y="72" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">1</text>
-    <text x="192" y="95" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="700">지울 행이 0건인데 빈 구간까지 잠근다</text>
-    <text x="192" y="116" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">범위 DELETE가 인접 인덱스 틈새에 갭 락을 건다</text>
-
-    <line x1="192" y1="144" x2="192" y2="164" stroke="var(--bv-bad)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
-
-    <rect x="36" y="168" width="312" height="72" rx="10" fill="var(--bv-node)" stroke="var(--bv-bad-border)" />
-    <circle cx="36" cy="168" r="11" fill="var(--bv-bad)" />
-    <text x="36" y="172" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">2</text>
-    <text x="192" y="195" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="700">이웃 회원의 새 장바구니 담기가 멈춰 선다</text>
-    <text x="192" y="216" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">청소할 데이터가 없는데도 INSERT가 줄지어 대기</text>
-
-    <!-- TO-BE Card -->
-    <rect x="392" y="12" width="352" height="248" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
-    <rect x="408" y="28" width="62" height="22" rx="6" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
-    <text x="439" y="43" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11" font-weight="700">TO-BE</text>
-    <text x="480" y="44" fill="var(--bv-ink)" font-size="13" font-weight="700">일반 조회 후 기본키(ID)로만 삭제</text>
-
-    <rect x="412" y="68" width="312" height="72" rx="10" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
-    <circle cx="412" cy="68" r="11" fill="var(--bv-good)" />
-    <text x="412" y="72" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">1</text>
-    <text x="568" y="95" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">잠금 없는 SELECT로 만료 ID만 먼저 확인</text>
-    <text x="568" y="116" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">대부분 0건이므로 아무 잠금 없이 그 자리에서 끝난다</text>
-
-    <line x1="568" y1="144" x2="568" y2="164" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
-
-    <rect x="412" y="168" width="312" height="72" rx="10" fill="var(--bv-node)" stroke="var(--bv-good-border)" />
-    <circle cx="412" cy="168" r="11" fill="var(--bv-good)" />
-    <text x="412" y="172" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">2</text>
-    <text x="568" y="195" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="700">만료 행이 있을 때만 딱 그 ID만 집어 삭제</text>
-    <text x="568" y="216" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">빈 구간을 잠그지 않아 다른 회원의 INSERT와 무관</text>
+   <!-- AS-IS Card -->
+   <rect x="16" y="12" width="352" height="248" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+   <rect x="32" y="28" width="58" height="22" rx="6" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+   <text x="61" y="43" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11" font-weight="700">AS-IS</text>
+   <text x="100" y="44" fill="var(--bv-ink)" font-size="13" font-weight="700">범위 조건(created_at &lt; ?) 바로 삭제</text>
+   <rect x="36" y="68" width="312" height="72" rx="10" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+   <circle cx="36" cy="68" r="11" fill="var(--bv-bad)" />
+   <text x="36" y="72" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">1</text>
+   <text x="192" y="95" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="700">지울 행이 0건인데 빈 구간까지 잠근다</text>
+   <text x="192" y="116" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">범위 DELETE가 인접 인덱스 틈새에 갭 락을 건다</text>
+   <line x1="192" y1="144" x2="192" y2="164" stroke="var(--bv-bad)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
+   <rect x="36" y="168" width="312" height="72" rx="10" fill="var(--bv-node)" stroke="var(--bv-bad-border)" />
+   <circle cx="36" cy="168" r="11" fill="var(--bv-bad)" />
+   <text x="36" y="172" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">2</text>
+   <text x="192" y="195" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="700">이웃 회원의 새 장바구니 담기가 멈춰 선다</text>
+   <text x="192" y="216" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">청소할 데이터가 없는데도 INSERT가 줄지어 대기</text>
+   <!-- TO-BE Card -->
+   <rect x="392" y="12" width="352" height="248" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+   <rect x="408" y="28" width="62" height="22" rx="6" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+   <text x="439" y="43" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11" font-weight="700">TO-BE</text>
+   <text x="480" y="44" fill="var(--bv-ink)" font-size="13" font-weight="700">일반 조회 후 기본키(ID)로만 삭제</text>
+   <rect x="412" y="68" width="312" height="72" rx="10" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+   <circle cx="412" cy="68" r="11" fill="var(--bv-good)" />
+   <text x="412" y="72" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">1</text>
+   <text x="568" y="95" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">잠금 없는 SELECT로 만료 ID만 먼저 확인</text>
+   <text x="568" y="116" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">대부분 0건이므로 아무 잠금 없이 그 자리에서 끝난다</text>
+   <line x1="568" y1="144" x2="568" y2="164" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
+   <rect x="412" y="168" width="312" height="72" rx="10" fill="var(--bv-node)" stroke="var(--bv-good-border)" />
+   <circle cx="412" cy="168" r="11" fill="var(--bv-good)" />
+   <text x="412" y="172" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">2</text>
+   <text x="568" y="195" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="700">만료 행이 있을 때만 딱 그 ID만 집어 삭제</text>
+   <text x="568" y="216" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">빈 구간을 잠그지 않아 다른 회원의 INSERT와 무관</text>
   </svg>
 </figure>
 
@@ -157,55 +150,43 @@ DELETE FROM cart_add_requests WHERE cart_id = ? AND created_at < ?
 
 <figure class="bv-figure">
   <div class="bv-header">
-    <p class="bv-title">응답 연결 끊김 시 장바구니 중복 담기 실측 비교</p>
-    <p class="bv-subtitle">로컬 HTTP/1.1 응답 단절 프록시 환경에서 Idempotency-Key 유무에 따른 DB 수량 변화</p>
+   <p class="bv-title">응답 연결 끊김 시 장바구니 중복 담기 실측 비교</p>
+   <p class="bv-subtitle">로컬 HTTP/1.1 응답 단절 프록시 환경에서 Idempotency-Key 유무에 따른 DB 수량 변화를 비교한다.</p>
   </div>
-  <svg class="bv-svg" viewBox="0 0 760 284" role="img" aria-label="Idempotency-Key가 없으면 응답 끊김과 재클릭으로 3번 중복 담겨 수량이 4에서 7로 증가하지만, 키를 같은 트랜잭션에 저장하면 5번 중복 도착해도 수량이 1에서 2로 정확히 1개만 증가하는 비교 다이어그램">
-    <!-- Bad case: No Key -->
-    <rect x="16" y="12" width="728" height="118" rx="14" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
-    <rect x="32" y="26" width="118" height="24" rx="12" fill="var(--bv-bad)" />
-    <text x="91" y="42" text-anchor="middle" fill="#ffffff" font-size="11.5" font-weight="600">Don't · 키 없음</text>
-    <text x="162" y="42" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="500">커밋 후 응답 유실 → 재전송마다 최신 버전을 읽어 +1 누적</text>
-
-    <rect x="32" y="64" width="190" height="50" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="127" y="85" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">응답 끊김 (2회) + 재클릭 (1회)</text>
-    <text x="127" y="103" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">총 3회 동일 담기 요청 도착</text>
-
-    <line x1="228" y1="89" x2="278" y2="89" stroke="var(--bv-bad)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
-
-    <rect x="284" y="64" width="212" height="50" rx="10" fill="var(--bv-node)" stroke="var(--bv-bad-border)" />
-    <text x="390" y="85" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="600">매번 신규 담기로 커밋</text>
-    <text x="390" y="103" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">@Version은 동시 충돌만 감지</text>
-
-    <line x1="502" y1="89" x2="552" y2="89" stroke="var(--bv-bad)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
-
-    <rect x="558" y="64" width="170" height="50" rx="10" fill="var(--bv-node)" stroke="var(--bv-bad-border)" />
-    <text x="643" y="85" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="13" font-weight="700">DB 수량 4 → 7</text>
-    <text x="643" y="103" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11.5">+3 중복 누적 발생</text>
-
-    <!-- Good case: With Idempotency-Key -->
-    <rect x="16" y="148" width="728" height="122" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
-    <rect x="32" y="162" width="176" height="24" rx="12" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
-    <text x="120" y="178" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11.5" font-weight="600">Do · MySQL Idempotency-Key</text>
-    <text x="220" y="178" fill="var(--bv-muted)" font-size="12.5" font-weight="500">담기와 동일 트랜잭션에 키 저장 → 재전송은 즉시 200 반환</text>
-
-    <rect x="32" y="200" width="190" height="52" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="127" y="221" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">응답 끊김 (4회) + 재클릭 (1회)</text>
-    <text x="127" y="239" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">총 5회 같은 키로 중복 도착</text>
-
-    <line x1="228" y1="226" x2="278" y2="226" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
-
-    <rect x="284" y="200" width="212" height="52" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="390" y="221" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">cart_add_requests 키 선확인</text>
-    <text x="390" y="239" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">중복 요청은 쓰기 없이 200 반환</text>
-
-    <line x1="502" y1="226" x2="552" y2="226" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
-
-    <rect x="558" y="200" width="170" height="52" rx="10" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
-    <text x="643" y="221" text-anchor="middle" fill="var(--bv-good-ink)" font-size="13" font-weight="700">DB 수량 1 → 2</text>
-    <text x="643" y="239" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11.5">정확히 +1만 반영</text>
+  <svg class="bv-svg" viewBox="0 0 760 276" role="img" aria-label="Idempotency-Key가 없으면 응답 끊김과 재클릭으로 3번 중복 담겨 수량이 4에서 7로 증가하지만, 키를 같은 트랜잭션에 저장하면 5번 중복 도착해도 수량이 1에서 2로 정확히 1개만 증가하는 비교 다이어그램">
+   <!-- AS-IS: No Key -->
+   <rect x="16" y="12" width="728" height="118" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+   <rect x="32" y="26" width="58" height="22" rx="6" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+   <text x="61" y="41" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11" font-weight="700">AS-IS</text>
+   <text x="102" y="42" fill="var(--bv-ink)" font-size="12.5" font-weight="600">멱등 키 없음 · 커밋 후 응답만 끊기면 재전송마다 +1 누적</text>
+   <rect x="32" y="62" width="190" height="52" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <text x="127" y="83" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">응답 끊김 (2회) + 재클릭 (1회)</text>
+   <text x="127" y="101" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">총 3회 동일 담기 요청 도착</text>
+   <line x1="228" y1="88" x2="278" y2="88" stroke="var(--bv-bad)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+   <rect x="284" y="62" width="212" height="52" rx="10" fill="var(--bv-node)" stroke="var(--bv-bad-border)" />
+   <text x="390" y="83" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">매번 신규 담기로 커밋</text>
+   <text x="390" y="101" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">@Version은 동시 충돌만 감지</text>
+   <line x1="502" y1="88" x2="552" y2="88" stroke="var(--bv-bad)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+   <rect x="558" y="62" width="170" height="52" rx="10" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+   <text x="643" y="83" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="13" font-weight="700">DB 수량 4 → 7</text>
+   <text x="643" y="101" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11.5">+3 중복 누적 발생</text>
+   <!-- TO-BE: With Idempotency-Key -->
+   <rect x="16" y="146" width="728" height="118" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+   <rect x="32" y="160" width="62" height="22" rx="6" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+   <text x="63" y="175" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11" font-weight="700">TO-BE</text>
+   <text x="106" y="176" fill="var(--bv-ink)" font-size="12.5" font-weight="600">단일 트랜잭션 키 기록 · 재전송은 쓰기 없이 즉시 200 반환</text>
+   <rect x="32" y="196" width="190" height="52" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <text x="127" y="217" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">응답 끊김 (4회) + 재클릭 (1회)</text>
+   <text x="127" y="235" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">총 5회 같은 키로 중복 도착</text>
+   <line x1="228" y1="222" x2="278" y2="222" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+   <rect x="284" y="196" width="212" height="52" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <text x="390" y="217" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">같은 트랜잭션에서 키 먼저 확인</text>
+   <text x="390" y="235" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">이미 처리한 키는 쓰기 건너뜀</text>
+   <line x1="502" y1="222" x2="552" y2="222" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+   <rect x="558" y="196" width="170" height="52" rx="10" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+   <text x="643" y="217" text-anchor="middle" fill="var(--bv-good-ink)" font-size="13" font-weight="700">DB 수량 1 → 2</text>
+   <text x="643" y="235" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11.5">정확히 +1만 반영</text>
   </svg>
-  <div class="bv-banner bv-banner--good">만료 키 정리도 범위 DELETE 대신 PK(ID) 단위 삭제로 전환해 InnoDB 갭 락 차단</div>
 </figure>
 
 다시 응답 단절 프록시를 끼워 프론트엔드와 백엔드를 함께 검증해 보니 차이는 분명했다. 키가 없던 시절에는 커밋 직후 응답 끊김 두 번과 답답해진 사용자의 재클릭 한 번이 겹치며 수량이 4에서 7로 세 권이나 불어났다. 반면 키를 붙인 뒤에는 응답 끊김 네 번과 재클릭 한 번으로 총 다섯 번의 중복 요청이 서버를 두드렸는데도 장바구니 수량은 1에서 2로 정확히 한 권만 올라갔다. 프론트엔드 역시 네트워크 오류나 `5xx`, `CONCURRENT_CHANGE`가 나면 들고 있던 키를 그대로 재사용하고, 정상 응답을 받거나 장바구니 목록을 새로 불러왔을 때만 키를 폐기해 사용자가 의도적으로 한 권 더 담는 동작은 막히지 않도록 호흡을 맞췄다.[^2]

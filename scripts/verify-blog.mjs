@@ -115,6 +115,22 @@ for (const { filePath, relPath, data, body, slug, isVisible } of parsedPosts) {
 		warnings.push(`${relPath}: 공개 글 본문이 지나치게 짧습니다.`);
 	}
 
+	if (/\.md$/i.test(filePath)) {
+		const figureBlocks = cleanBody.match(/<figure\b[\s\S]*?<\/figure>/gi) ?? [];
+		for (const [idx, block] of figureBlocks.entries()) {
+			if (/\r?\n[ \t]*\r?\n/.test(block)) {
+				errors.push(
+					`${relPath}: <figure> #${idx + 1} 내부에 빈 줄이 있습니다 (.md에서는 CommonMark HTML 블록이 끊겨 SVG가 깨집니다).`
+				);
+			}
+			if (/\r?\n {4,}\S/.test(block)) {
+				errors.push(
+					`${relPath}: <figure> #${idx + 1} 내부에 4칸 이상 들여쓰기가 있습니다 (.md 코드블록 오인을 막기 위해 3칸 이하로 작성하세요).`
+				);
+			}
+		}
+	}
+
 	const imageRegex = /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
 	for (const match of cleanBody.matchAll(imageRegex)) {
 		const alt = match[1].trim();
@@ -190,6 +206,32 @@ if (checkDist) {
 			}
 			if (sitemapFiles && sitemapFiles.includes(`/blog/${slug}/`)) {
 				errors.push(`sitemap 노출 위반: visible: false 글이 sitemap에 포함되었습니다 (${relPath})`);
+			}
+		}
+
+		for (const { slug, relPath, body, isVisible } of parsedPosts) {
+			if (!isVisible) continue;
+			const cleanBody = stripCodeBlocks(body);
+			const expectedBvSvgs = (cleanBody.match(/<svg\s+class="bv-svg"/g) ?? []).length;
+			if (expectedBvSvgs === 0) continue;
+			const builtHtmlPath = path.join(DIST_DIR, "blog", ...slug.split("/"), "index.html");
+			if (!fs.existsSync(builtHtmlPath)) {
+				errors.push(`dist 누락: 공개 글 HTML이 없습니다 (${builtHtmlPath})`);
+				continue;
+			}
+			const builtHtml = fs.readFileSync(builtHtmlPath, "utf8");
+			const actualBvSvgs = (builtHtml.match(/<svg\s+class="bv-svg"/g) ?? []).length;
+			if (actualBvSvgs !== expectedBvSvgs) {
+				errors.push(
+					`${relPath}: 빌드된 .bv-svg 개수가 일치하지 않습니다 (예상 ${expectedBvSvgs}개, 실제 ${actualBvSvgs}개).`
+				);
+			}
+			if (
+				/<svg\s+class="bv-svg"[\s\S]*?<\/svg>\s*<pre\s+class="astro-code"[^>]*><code>[\s\S]*?(?:&#x3C;|&lt;)(?:rect|circle|line|path|text)\b/.test(
+					builtHtml
+				)
+			) {
+				errors.push(`${relPath}: dist HTML에서 SVG 태그가 코드블록(<pre>)으로 깨져 출력되었습니다.`);
 			}
 		}
 	}
