@@ -220,7 +220,7 @@ if (checkDist) {
 				continue;
 			}
 			const builtHtml = fs.readFileSync(builtHtmlPath, "utf8");
-			const actualBvSvgs = (builtHtml.match(/<svg\s+class="bv-svg"/g) ?? []).length;
+			const actualBvSvgs = (builtHtml.match(/<svg[^>]*\bclass="bv-svg"/g) ?? []).length;
 			if (actualBvSvgs !== expectedBvSvgs) {
 				errors.push(
 					`${relPath}: 빌드된 .bv-svg 개수가 일치하지 않습니다 (예상 ${expectedBvSvgs}개, 실제 ${actualBvSvgs}개).`
