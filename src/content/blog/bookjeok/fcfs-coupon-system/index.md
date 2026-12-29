@@ -94,7 +94,7 @@ Optional<Coupon> findByIdForUpdate(@Param("couponId") Long couponId);
 
 여러 캐시 기법을 한꺼번에 섞으면 무엇이 실제 효과를 냈는지 알 수 없으므로, 똑같은 부하 조건(초당 500회 × 30초) 위에서 한 단계씩 계단을 밟아 올라가며 숫자를 비교했다.
 
-첫 계단은 **Redis Cache-Aside**였다. 정책 조회를 쓰기 트랜잭션 바깥으로 빼내 Redis에 캐싱하자 15,000번 나가던 DB 조회가 1,278번(-91.5%)으로 줄었다. 하지만 1초 TTL이 만료되는 순간마다 수십 개의 요청이 동시에 빈 캐시를 발견하고 한꺼번에 MySQL로 몰려가는 **캐시 스탬피드(Cache Stampede)** 현상이 남았다. 30초 동안 1초짜리 캐시는 서른 번만 만료되는데 DB 조회는 1,278번이나 나갔다는 것이 그 증거였다.
+첫 계단은 캐시를 먼저 확인하고 비어 있을 때만 DB를 읽어 채워 두는 **Redis Cache-Aside**였다. 정책 조회를 쓰기 트랜잭션 바깥으로 빼내 Redis에 캐싱하자 15,000번 나가던 DB 조회가 1,278번(-91.5%)으로 줄었다. 하지만 1초 TTL이 만료되는 순간마다 수십 개의 요청이 동시에 빈 캐시를 발견하고 한꺼번에 MySQL로 몰려가는 **캐시 스탬피드(Cache Stampede)** 현상이 남았다. 30초 동안 1초짜리 캐시는 서른 번만 만료되는데 DB 조회는 1,278번이나 나갔다는 것이 그 증거였다.
 
 두 번째 계단으로 캐시가 비었을 때 단 한 명만 DB를 읽고 나머지는 잠시 기다렸다 결과를 받아 가는 **Single-Flight**를 얹었다. 서버가 여러 대일 때를 대비해 JVM 로컬 락 대신 Redis 분산 락을 썼고, 캐시 조회와 락 선점 사이의 틈을 없애기 위해 Lua 스크립트 한 번으로 `HIT`·`LOAD`·`WAIT`를 원자적으로 갈랐다.
 
@@ -137,54 +137,62 @@ return {'HIT', value, stockState}
     <p class="bv-title">선착순 쿠폰 앞단 거절 방어선 (매진 로컬 게이트 · 침투 차단 · SWR)</p>
     <p class="bv-subtitle">거절될 요청을 MySQL에 닿기 전 단계별로 걸러 내 실제 발급 쓰기 경로를 보호합니다.</p>
   </div>
-  <svg class="bv-svg" viewBox="0 0 760 250" role="img" aria-label="쿠폰 발급 요청이 유입되면 1단계 Caffeine 매진 게이트, 2단계 사용자별 10초 10건 스캔 차단, 3단계 2초 부재 캐시와 SWR 정책 캐시를 거쳐 유효한 요청만 4단계 Redis Lua 원자 차감으로 진입하는 방어 파이프라인">
-    <!-- Gate 1: Sold-out -->
-    <rect x="16" y="14" width="168" height="154" rx="12" fill="var(--bv-group)" stroke="var(--bv-border)" />
-    <text x="100" y="40" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">1. 매진 로컬 게이트</text>
-    <rect x="28" y="54" width="144" height="100" rx="9" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="100" y="80" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="600">Caffeine 1초 캐시</text>
-    <text x="100" y="102" text-anchor="middle" fill="var(--bv-muted)" font-size="11">sold_out 즉시 400 반환</text>
-    <text x="100" y="123" text-anchor="middle" fill="var(--bv-muted)" font-size="11">정책 DB 조회 60 → 2회</text>
-    <text x="100" y="142" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">적중 구간 p99 5.35ms</text>
+  <svg class="bv-svg" viewBox="0 0 760 256" role="img" aria-label="쿠폰 발급 요청이 유입되면 1번 로컬 메모리 매진 게이트, 2번 사용자별 10초 10건 스캔 차단, 3번 2초 부재 캐시와 SWR 정책 캐시를 거쳐 유효한 요청만 Redis Lua 원자 차감으로 진입하는 방어 파이프라인">
+    <!-- Gate 1: Sold-out (Badge 1) -->
+    <rect x="16" y="18" width="168" height="154" rx="12" fill="var(--bv-group)" stroke="var(--bv-border)" />
+    <circle cx="28" cy="18" r="11" fill="var(--bv-good)" />
+    <text x="28" y="22" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">1</text>
+    <text x="104" y="44" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">매진 로컬 게이트</text>
+    <rect x="28" y="58" width="144" height="100" rx="9" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="100" y="84" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="600">로컬 메모리 1초 기억</text>
+    <text x="100" y="106" text-anchor="middle" fill="var(--bv-muted)" font-size="11">다 팔렸으면 즉시 400 반환</text>
+    <text x="100" y="127" text-anchor="middle" fill="var(--bv-muted)" font-size="11">정책 DB 조회 60 → 2회</text>
+    <text x="100" y="146" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">적중 구간 p99 5.35ms</text>
 
-    <line x1="188" y1="91" x2="200" y2="91" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
+    <line x1="188" y1="95" x2="200" y2="95" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
 
-    <!-- Gate 2: Scan Rate Limit -->
-    <rect x="204" y="14" width="168" height="154" rx="12" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
-    <text x="288" y="40" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="700">2. 무작위 스캔 차단</text>
-    <rect x="216" y="54" width="144" height="100" rx="9" fill="var(--bv-node)" stroke="var(--bv-bad-border)" />
-    <text x="288" y="80" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11.5" font-weight="600">사용자별 10초 10건 한도</text>
-    <text x="288" y="102" text-anchor="middle" fill="var(--bv-muted)" font-size="11">연속 없는 ID 스캔 시</text>
-    <text x="288" y="123" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11">즉시 429 조기 거절</text>
-    <text x="288" y="142" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">100개 스캔 중 90건 차단</text>
+    <!-- Gate 2: Scan Rate Limit (Badge 2) -->
+    <rect x="204" y="18" width="168" height="154" rx="12" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+    <circle cx="216" cy="18" r="11" fill="var(--bv-bad)" />
+    <text x="216" y="22" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">2</text>
+    <text x="292" y="44" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="700">무작위 스캔 차단</text>
+    <rect x="216" y="58" width="144" height="100" rx="9" fill="var(--bv-node)" stroke="var(--bv-bad-border)" />
+    <text x="288" y="84" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11.5" font-weight="600">10초에 10번 넘으면 차단</text>
+    <text x="288" y="106" text-anchor="middle" fill="var(--bv-muted)" font-size="11">번호를 바꿔 가며 찔러도</text>
+    <text x="288" y="127" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11">입구에서 429로 돌려보냄</text>
+    <text x="288" y="146" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">100개 스캔 중 90건 차단</text>
 
-    <line x1="376" y1="91" x2="388" y2="91" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
+    <line x1="376" y1="95" x2="388" y2="95" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
 
     <!-- Gate 3: Negative + SWR -->
-    <rect x="392" y="14" width="168" height="154" rx="12" fill="var(--bv-group)" stroke="var(--bv-border)" />
-    <text x="476" y="40" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">3. 부재 · SWR 캐시</text>
-    <rect x="404" y="54" width="144" height="100" rx="9" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="476" y="80" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="600">없는 ID 2초 부재 캐시</text>
-    <text x="476" y="102" text-anchor="middle" fill="var(--bv-muted)" font-size="11">정상 미존재 확인 시에만</text>
-    <text x="476" y="123" text-anchor="middle" fill="var(--bv-muted)" font-size="11">정책 SWR 백그라운드 갱신</text>
-    <text x="476" y="142" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">꼬리 지연 p99 6.12ms</text>
+    <rect x="392" y="18" width="168" height="154" rx="12" fill="var(--bv-group)" stroke="var(--bv-border)" />
+    <text x="476" y="44" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">부재 · SWR 캐시</text>
+    <rect x="404" y="58" width="144" height="100" rx="9" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="476" y="84" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="600">없는 번호 2초 기억</text>
+    <text x="476" y="106" text-anchor="middle" fill="var(--bv-muted)" font-size="11">정상 미존재 확인 시에만</text>
+    <text x="476" y="127" text-anchor="middle" fill="var(--bv-muted)" font-size="11">옛 값 먼저 주고 뒤에서 갱신</text>
+    <text x="476" y="146" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">꼬리 지연 p99 6.12ms</text>
 
-    <line x1="564" y1="91" x2="576" y2="91" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
+    <line x1="564" y1="95" x2="576" y2="95" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
 
-    <!-- Gate 4: Valid Issuance -->
-    <rect x="580" y="14" width="164" height="154" rx="12" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
-    <text x="662" y="40" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">4. 유효 요청 접수</text>
-    <rect x="592" y="54" width="140" height="100" rx="9" fill="var(--bv-node)" stroke="var(--bv-good-border)" />
-    <text x="662" y="80" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11.5" font-weight="600">Redis Lua 원자 차감</text>
-    <text x="662" y="102" text-anchor="middle" fill="var(--bv-muted)" font-size="11">중복 확인 + 재고 차감</text>
-    <text x="662" y="123" text-anchor="middle" fill="var(--bv-muted)" font-size="11">실패 시 수동 보상 복구</text>
-    <text x="662" y="142" text-anchor="middle" fill="var(--bv-good-ink)" font-size="10.5">202 Accepted 즉시 반환</text>
+    <!-- Gate 4: Valid Issuance (Badge 3) -->
+    <rect x="580" y="18" width="164" height="154" rx="12" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+    <circle cx="592" cy="18" r="11" fill="var(--bv-good)" />
+    <text x="592" y="22" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">3</text>
+    <text x="666" y="44" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">유효 요청 접수</text>
+    <rect x="592" y="58" width="140" height="100" rx="9" fill="var(--bv-node)" stroke="var(--bv-good-border)" />
+    <text x="662" y="84" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11.5" font-weight="600">Redis Lua 원자 차감</text>
+    <text x="662" y="106" text-anchor="middle" fill="var(--bv-muted)" font-size="11">중복 확인 + 재고 깎기</text>
+    <text x="662" y="127" text-anchor="middle" fill="var(--bv-muted)" font-size="11">실패 시 직접 원상 복구</text>
+    <text x="662" y="146" text-anchor="middle" fill="var(--bv-good-ink)" font-size="10.5">202 접수 완료 즉시 반환</text>
 
     <!-- Bottom Guard Note -->
-    <rect x="16" y="186" width="728" height="48" rx="10" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
-    <text x="380" y="215" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12" font-weight="600">Blocked · 오픈 전 연타·매진 후 폭주·없는 ID 침투 요청을 모두 앞단에서 차단해 MySQL 커넥션과 행 락 보호</text>
+    <rect x="16" y="190" width="728" height="48" rx="10" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+    <text x="380" y="219" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12" font-weight="600">Blocked · 오픈 전 연타·매진 후 폭주·없는 ID 침투 요청을 모두 앞단에서 차단해 MySQL 커넥션과 행 락 보호</text>
   </svg>
 </figure>
+
+요청이 들어오면 가장 먼저 로컬 메모리의 매진 신호부터 확인해 이미 동난 쿠폰은 Redis조차 거치지 않고 돌려보낸다(①). 그다음 연속으로 없는 번호를 찌르는 스캔 트래픽을 입구에서 잘라 내고(②), 모든 관문을 통과해 실제로 쿠폰을 받아 갈 자격이 있는 요청만 마지막 Redis 원자 차감 단계로 들여보낸다(③).
 
 ## 워커를 늘렸는데 왜 더 느려졌을까
 
@@ -196,9 +204,64 @@ return {'HIT', value, stockState}
 
 워커가 1개일 때 23.22초 걸리던 큐 해소 시간은 워커를 2개로 늘리자 8.95초로 시원하게 줄었다. 그 기세로 **워커를 4개로 늘렸더니, 갑자기 API p99가 40.71ms에서 1,306.55ms로 30배 넘게 폭등**해 버렸다. MySQL 내부 지표를 열어 보니 원인이 선명하게 찍혀 있었다. 네 개의 워커가 동시에 **단 하나의 쿠폰 행(`coupon.id = 1`)의 `issued_quantity`를 올리려고 달려들면서 InnoDB 행 락 대기가 7,089회(누적 대기 30,088ms)**나 폭발한 것이다. 대조군으로 똑같은 워커 4개에게 서로 다른 쿠폰 4종을 나눠 처리하게 하자 행 락 대기 시간은 즉시 91%(2,734ms)나 사라졌다.
 
+<figure class="bv-figure">
+  <div class="bv-header">
+    <p class="bv-title">단일 쿠폰 행(coupon.id = 1) 앞에서의 워커 4개 잠금 대기 타임라인</p>
+    <p class="bv-subtitle">한 줄이 워커 하나입니다. 같은 행을 동시에 갱신하면 한 워커가 쓰는 동안 나머지 세 워커는 모두 빨간 대기 칸에 갇힙니다.</p>
+  </div>
+  <svg class="bv-svg" viewBox="0 0 760 228" role="img" aria-label="4개의 비동기 워커가 같은 쿠폰 행 하나를 갱신할 때 한 번에 한 워커만 실행되고 나머지 세 워커는 줄지어 행 락을 기다리면서 7,089회의 잠금 대기와 p99 1,306ms 지연이 발생하는 타임라인 히트맵">
+    <!-- Top Bracket Annotation -->
+    <text x="412" y="20" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12" font-weight="600">한 워커가 커밋할 때까지 나머지 3개 워커는 같은 행 락 앞에서 줄지어 대기</text>
+    <line x1="156" y1="28" x2="668" y2="28" stroke="var(--bv-bad)" stroke-width="1.5" />
+    <line x1="156" y1="28" x2="156" y2="35" stroke="var(--bv-bad)" stroke-width="1.5" />
+    <line x1="668" y1="28" x2="668" y2="35" stroke="var(--bv-bad)" stroke-width="1.5" />
+
+    <!-- Worker 1 -->
+    <text x="74" y="58" text-anchor="end" fill="var(--bv-ink)" font-size="12" font-weight="600">워커 1</text>
+    <rect x="90" y="43" width="62" height="20" rx="4" fill="var(--bv-good)" />
+    <rect x="156" y="43" width="194" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
+    <rect x="354" y="43" width="62" height="20" rx="4" fill="var(--bv-good)" />
+    <rect x="420" y="43" width="194" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
+    <rect x="618" y="43" width="62" height="20" rx="4" fill="var(--bv-good)" />
+    <rect x="684" y="43" width="52" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
+
+    <!-- Worker 2 -->
+    <text x="74" y="90" text-anchor="end" fill="var(--bv-ink)" font-size="12" font-weight="600">워커 2</text>
+    <rect x="90" y="75" width="62" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
+    <rect x="156" y="75" width="62" height="20" rx="4" fill="var(--bv-good)" />
+    <rect x="222" y="75" width="194" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
+    <rect x="420" y="75" width="62" height="20" rx="4" fill="var(--bv-good)" />
+    <rect x="486" y="75" width="194" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
+    <rect x="684" y="75" width="52" height="20" rx="4" fill="var(--bv-good)" />
+
+    <!-- Worker 3 -->
+    <text x="74" y="122" text-anchor="end" fill="var(--bv-ink)" font-size="12" font-weight="600">워커 3</text>
+    <rect x="90" y="107" width="128" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
+    <rect x="222" y="107" width="62" height="20" rx="4" fill="var(--bv-good)" />
+    <rect x="288" y="107" width="194" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
+    <rect x="486" y="107" width="62" height="20" rx="4" fill="var(--bv-good)" />
+    <rect x="552" y="107" width="184" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
+
+    <!-- Worker 4 -->
+    <text x="74" y="154" text-anchor="end" fill="var(--bv-ink)" font-size="12" font-weight="600">워커 4</text>
+    <rect x="90" y="139" width="194" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
+    <rect x="288" y="139" width="62" height="20" rx="4" fill="var(--bv-good)" />
+    <rect x="354" y="139" width="194" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
+    <rect x="552" y="139" width="62" height="20" rx="4" fill="var(--bv-good)" />
+    <rect x="618" y="139" width="118" height="20" rx="4" fill="var(--bv-bad)" opacity="0.82" />
+
+    <!-- Legend & Summary Metric -->
+    <rect x="90" y="186" width="16" height="14" rx="3" fill="var(--bv-good)" />
+    <text x="112" y="198" fill="var(--bv-muted)" font-size="12">실제 DB 쓰기 (한 번에 1개만 통과)</text>
+    <rect x="304" y="186" width="16" height="14" rx="3" fill="var(--bv-bad)" opacity="0.82" />
+    <text x="326" y="198" fill="var(--bv-bad-ink)" font-size="12" font-weight="600">행 락 대기 (7,089회 · 누적 30.1초)</text>
+    <text x="736" y="199" text-anchor="end" fill="var(--bv-bad-ink)" font-size="13.5" font-weight="700">API p99 40.7ms → 1,306ms</text>
+  </svg>
+</figure>
+
 > 비동기 파이프라인의 처리량은 큐가 아니라, 큐 뒤에서 데이터베이스에 쓰는 모양이 결정한다.
 
-무작정 컨슈머 스레드를 늘리는 것이 능사가 아니라는 사실을 숫자로 확인한 뒤, 메시지 유실 복구와 운영 도구를 체계화하기 위해 전송 계층을 **Kafka**로 옮겼다. 컨슈머(`CouponIssueKafkaConsumer`)는 MySQL 저장 트랜잭션이 완전히 커밋된 뒤에만 레코드 단위로 오프셋을 확정(`ackMode = "RECORD"`)하고, 재전달된 메시지는 유니크 제약과 발급 이력으로 멱등하게 걸러 낸다. 재시도를 모두 소진하고도 실패한 메시지는 증발시키지 않고 데드 레터 토픽(`DLT`)과 `issuance_dlt_log` 테이블에 원문과 예외 원인을 박제해 두어, 장애 원인을 고친 뒤 운영자가 관리자 API로 최대 100건씩 안전하게 선별 재발행할 수 있는 퇴로를 마련했다.
+무작정 컨슈머 스레드를 늘리는 것이 능사가 아니라는 사실을 숫자로 확인한 뒤, 메시지 유실 복구와 운영 도구를 체계화하기 위해 전송 계층을 **Kafka**로 옮겼다. 컨슈머(`CouponIssueKafkaConsumer`)는 MySQL 저장 트랜잭션이 완전히 커밋된 뒤에만 레코드 단위로 오프셋을 확정(`ackMode = "RECORD"`)하고, 재전달된 메시지는 유니크 제약과 발급 이력으로 멱등하게 걸러 낸다. 재시도를 모두 소진하고도 실패한 메시지는 증발시키지 않고 실패 메시지 격리 보관소인 데드 레터 토픽(`DLT`, Dead Letter Topic)과 `issuance_dlt_log` 테이블에 원문과 예외 원인을 박제해 두어, 장애 원인을 고친 뒤 운영자가 관리자 API로 최대 100건씩 안전하게 선별 재발행할 수 있는 퇴로를 마련했다.
 
 ## 어긋난 재고를 덮어쓰지 않는 이유
 
@@ -264,11 +327,13 @@ return {'HIT', value, stockState}
   </svg>
 </figure>
 
-그래서 우리는 값을 함부로 고치는 대신, **왜 숫자가 다른지를 정확히 판별해 알려 주는 읽기 전용 정기 대사(Reconciliation)**를 60초 주기로 돌리는 길을 택했다. MySQL에서는 단일 집계 쿼리로 총수량과 실제 발급 행 수를 읽고, Redis에서는 로컬 Caffeine 캐시를 우회해 `MGET`으로 원본 재고와 매진 키를 직접 읽어 온 뒤 다음 등식에 대입한다.
+그래서 우리는 값을 함부로 고치는 대신, 두 저장소의 장부를 나란히 펼쳐 숫자가 맞는지 주기적으로 대조하는 **읽기 전용 정기 대사(Reconciliation)**를 60초마다 돌리는 길을 택했다. MySQL에서는 단일 집계 쿼리로 총수량과 실제 발급 행 수를 읽고, Redis에서는 로컬 Caffeine 캐시를 우회해 `MGET`으로 원본 재고와 매진 키를 직접 읽어 온 뒤 다음 등식에 대입한다.
 
 `전체 수량 - DB 확정 발급량 - 아직 처리 중인 예약(pending) - Redis 현재 잔량 = 0`
 
 이 식을 통하면 지금 눈앞의 차이가 단순히 큐에서 처리 중인 정상 지연(`PENDING`)인지, 아니면 정말로 DB 롤백 등으로 어긋남이 발생한 상태(`DRIFT`)인지 칼같이 갈라낼 수 있다. 실제로 통합 테스트에서 마지막 1장의 DB 저장을 강제로 롤백시켜 보니, 겉보기엔 정상 매진과 똑같이 재고 0과 `sold_out` 키가 서 있었지만 대사기는 정확히 **"재고 1장 누락 및 오매진 신호"**를 집어내 경보를 울렸다.[^2]
+
+물론 모든 쿠폰 기능에 이렇게 무거운 비동기 파이프라인이 필요한 것은 아니다. 상품 상세 페이지에서 '할인 쿠폰 받기'를 누른 직후 같은 화면의 결제창에서 그 쿠폰이 즉시 조회·적용되어야 하는 상시 쿠폰이라면, 비동기 큐의 반영 지연(`202 Accepted`)이 오히려 사용자 경험을 해친다. 초당 수천 건이 한 시점에 폭주하는 한정 수량 이벤트가 아니라 평소 초당 수십 건 이하로 발급되는 일반 프로모션에서는, 처음에 세웠던 MySQL 비관적 락 하나만으로도 정합성과 응답 속도를 훨씬 단순하게 지킬 수 있다.
 
 ## 마치며
 

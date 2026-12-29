@@ -25,7 +25,7 @@ tags:
 
 만약 온보딩 API 안에서 AI 서버를 동기로 호출하면 AI 서버가 느려질 때마다 회원가입 완료 버튼까지 함께 멈춰 선다. 그렇다고 실패했을 때 경고 로그만 한 줄 남기고 사용자에게 성공 응답을 내려보내면, 나중에 AI 서버가 정상으로 돌아와도 **그사이 누구의 프로필이 누락되었는지 아무도 알 수 없는 상태**가 방치된다.
 
-이를 해결하기 위해 온보딩 트랜잭션 안에서는 외부 HTTP 호출을 아예 걷어내고, 같은 DB 트랜잭션 안에 '이 사용자의 프로필을 동기화해야 한다'는 아웃박스(Outbox) 작업 행만 남기도록 바꿨다.
+이를 해결하기 위해 온보딩 트랜잭션 안에서는 외부 HTTP 호출을 아예 걷어내고, 외부로 보낼 작업을 먼저 내 DB 테이블에 할 일 목록으로 함께 적어 두는 **아웃박스(Outbox)** 작업 행만 남기도록 바꿨다.
 
 ```java
 @UseCase
@@ -41,67 +41,71 @@ public class RequestProfileSyncUseCase {
 }
 ```
 
-여기서 일반적인 이벤트 아웃박스와 다르게 설계한 지점이 하나 있다. 변경 이벤트를 시간순으로 차곡차곡 쌓는 대신 **사용자당 대기 작업을 단 1건으로 합친 것**이다. 연동 대상인 AI 프로필 API는 변경분만 더하는 `PATCH`가 아니라 현재 프로필 전체를 덮어쓰는 `PUT` 방식이었다. 사용자가 1분 동안 취향 태그를 다섯 번 고쳤더라도 앞선 네 번의 중간 상태를 굳이 순서대로 다 전송할 이유가 없다. 실행 시점의 가장 최신 프로필 한 번만 보내면 불필요한 외부 호출도 줄고 순서 역전 문제도 사라진다.
+여기서 일반적인 이벤트 아웃박스와 다르게 설계한 지점이 하나 있다. 변경 이벤트를 시간순으로 차곡차곡 쌓는 대신 **사용자당 대기 작업을 단 1건으로 합친 것**이다. 연동 대상인 AI 프로필 API는 변경분만 더하는 `PATCH`가 아니라 현재 프로필 전체를 덮어쓰는 `PUT` 방식이었다. 사용자가 1분 동안 취향 태그를 다섯 번 고쳤더라도 앞선 네 번의 중간 상태를 굳이 순서대로 다 전송할 이유가 없다. 실행 시점의 가장 최신 프로필 한 번만 보내면 불필요한 외부 호출도 줄고 순서 역전 문제도 사라진다. (반대로 주문 결제 내역이나 포인트 차감 이벤트처럼 중간에 일어난 개별 사건 하나하나가 빠짐없이 전달되어야 하는 연동에서는 작업을 합치면 이력이 증발하므로 이 단일 병합 모델을 쓰면 안 된다.)
 
 <figure class="bv-figure">
   <div class="bv-header">
     <p class="bv-title">온보딩 프로필 단일 작업 Outbox와 실행 시점 재검증</p>
-    <p class="bv-subtitle">외부 HTTP 호출을 요청 트랜잭션 밖으로 분리하고, 비동기 전송 직전에 동의 상태와 리비전을 다시 검증합니다.</p>
+    <p class="bv-subtitle">외부 HTTP 호출을 요청 트랜잭션 밖으로 분리하고, 비동기 전송 직전에 동의 상태와 최신 수정 번호를 다시 확인합니다.</p>
   </div>
-  <svg class="bv-svg" viewBox="0 0 760 282" role="img" aria-label="온보딩 요청 시 MySQL에 취향과 사용자당 1건의 Outbox 작업만 저장하고 즉시 응답한 뒤, 비동기 워커가 동의·계정 상태와 리비전을 재확인해 AI 서버에 PUT으로 동기화하는 구조도">
-    <!-- Left Group: Onboarding Request Transaction -->
-    <rect x="18" y="14" width="324" height="168" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
-    <text x="36" y="38" fill="var(--bv-muted)" font-size="12" font-weight="600">온보딩 요청 트랜잭션 (MySQL)</text>
+  <svg class="bv-svg" viewBox="0 0 760 286" role="img" aria-label="1번 온보딩 요청 시 MySQL에 취향과 사용자당 1건의 Outbox 작업만 저장하고 즉시 응답한 뒤, 2번 비동기 워커가 동의·계정 상태와 수정 번호를 재확인해 AI 서버에 PUT으로 동기화하는 구조도">
+    <!-- Left Group: Onboarding Request Transaction (Badge 1) -->
+    <rect x="18" y="16" width="324" height="168" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+    <circle cx="30" cy="16" r="11" fill="var(--bv-good)" />
+    <text x="30" y="20" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">1</text>
+    <text x="48" y="40" fill="var(--bv-muted)" font-size="12" font-weight="600">온보딩 요청 트랜잭션 (MySQL)</text>
 
-    <rect x="36" y="50" width="288" height="54" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="180" y="73" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">취향 저장 + 단일 Outbox 병합</text>
-    <text x="180" y="91" text-anchor="middle" fill="var(--bv-muted)" font-size="11">사용자당 대기 작업 1건 유지 · 리비전 기록</text>
+    <rect x="36" y="52" width="288" height="54" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="180" y="75" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">취향 저장 + 할 일 1건으로 합치기</text>
+    <text x="180" y="93" text-anchor="middle" fill="var(--bv-muted)" font-size="11">여러 번 고쳐도 대기 작업은 1건만 유지</text>
 
-    <rect x="36" y="116" width="288" height="52" rx="10" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
-    <text x="180" y="138" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="600">즉시 성공 응답 (외부 HTTP 분리)</text>
-    <text x="180" y="156" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11">AI 서버 지연·장애가 회원가입을 막지 않음</text>
+    <rect x="36" y="118" width="288" height="52" rx="10" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+    <text x="180" y="140" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="600">즉시 완료 응답 (외부 호출 분리)</text>
+    <text x="180" y="158" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11">AI 서버가 멈춰도 회원가입은 막히지 않는다</text>
 
     <!-- Connector -->
-    <line x1="348" y1="77" x2="404" y2="77" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
-    <text x="376" y="65" text-anchor="middle" fill="var(--bv-muted)" font-size="11" font-weight="600">폴링</text>
+    <line x1="348" y1="79" x2="404" y2="79" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+    <text x="376" y="67" text-anchor="middle" fill="var(--bv-muted)" font-size="11" font-weight="600">뒤에서 읽기</text>
 
-    <!-- Right Group: Async Worker & AI Server -->
-    <rect x="410" y="14" width="332" height="168" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
-    <text x="428" y="38" fill="var(--bv-muted)" font-size="12" font-weight="600">비동기 워커 → 외부 AI 프로필 PUT</text>
+    <!-- Right Group: Async Worker & AI Server (Badge 2) -->
+    <rect x="410" y="16" width="332" height="168" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+    <circle cx="422" cy="16" r="11" fill="var(--bv-good)" />
+    <text x="422" y="20" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">2</text>
+    <text x="440" y="40" fill="var(--bv-muted)" font-size="12" font-weight="600">비동기 워커 → 외부 AI 프로필 덮어쓰기</text>
 
-    <rect x="428" y="50" width="296" height="54" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="576" y="73" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">동의·계정 재확인 → 최신 프로필 PUT</text>
-    <text x="576" y="91" text-anchor="middle" fill="var(--bv-muted)" font-size="11">중간 수정은 합치고 최신 스냅샷 1회만 전송</text>
+    <rect x="428" y="52" width="296" height="54" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="576" y="75" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">동의·계정 다시 확인 후 최신본 전송</text>
+    <text x="576" y="93" text-anchor="middle" fill="var(--bv-muted)" font-size="11">중간 수정은 건너뛰고 가장 최신 상태만 보낸다</text>
 
-    <rect x="428" y="116" width="296" height="52" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="576" y="138" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">리비전 일치 시에만 완료 확정</text>
-    <text x="576" y="156" text-anchor="middle" fill="var(--bv-muted)" font-size="11">전송 도중 새 수정 발생 시 덮어쓰기 방지</text>
+    <rect x="428" y="118" width="296" height="52" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="576" y="140" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">수정 번호가 그대로일 때만 완료 도장</text>
+    <text x="576" y="158" text-anchor="middle" fill="var(--bv-muted)" font-size="11">보내는 도중 새로 고친 내용이 묻히지 않게 보호</text>
 
     <!-- Bottom Guard Row -->
-    <rect x="18" y="198" width="352" height="68" rx="12" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
-    <text x="194" y="226" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12" font-weight="600">Blocked · 대기 중 동의 철회 · 회원 탈퇴</text>
-    <text x="194" y="246" text-anchor="middle" fill="var(--bv-muted)" font-size="11">실행 직전 재검증으로 외부 AI 전송 즉시 차단</text>
+    <rect x="18" y="200" width="352" height="68" rx="12" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+    <text x="194" y="228" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12" font-weight="600">Blocked · 기다리는 동안 동의 철회 · 탈퇴</text>
+    <text x="194" y="248" text-anchor="middle" fill="var(--bv-muted)" font-size="11">보내기 직전 재확인으로 외부 전송 즉시 중단</text>
 
-    <rect x="390" y="198" width="352" height="68" rx="12" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="566" y="226" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">AI 서버 장애 시 지수 백오프 재시도</text>
-    <text x="566" y="246" text-anchor="middle" fill="var(--bv-muted)" font-size="11">30초 → 최대 15분 간격으로 유실 없이 복구 대기</text>
+    <rect x="390" y="200" width="352" height="68" rx="12" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="566" y="228" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">AI 서버가 아플 때는 간격을 넓혀 재시도</text>
+    <text x="566" y="248" text-anchor="middle" fill="var(--bv-muted)" font-size="11">30초 → 최대 15분까지 늘려 가며 복구될 때까지 보관</text>
   </svg>
   <div class="bv-banner bv-banner--good">사용자당 단일 작업 병합(PUT 스냅샷)으로 중복 외부 호출과 이벤트 순서 역전 문제를 동시에 제거</div>
 </figure>
 
-다만 작업을 비동기 워커로 넘기는 순간 꼭 다루어야 할 시간차의 함정이 생긴다.
+요청 스레드는 내 DB에 취향과 대기 작업 1건만 적고 즉시 사용자에게 완료 응답을 돌려준다(①). 다만 실제 전송을 비동기 워커로 넘기는 순간(②) 꼭 다루어야 할 시간차의 함정이 생긴다.
 
 > 비동기 작업을 예약한 시점의 상태와 실제로 실행하는 시점의 상태는 언제든 달라질 수 있다.
 
 워커가 리비전(Revision) 1번 프로필을 읽어 AI 서버로 전송하는 바로 그 도중에, 사용자가 화면에서 취향을 다시 고쳐 리비전 2번이 기록될 수 있다. 이때 워커가 아무 확인 없이 작업을 '완료'로 덮어써 버리면 리비전 2번은 영영 전송되지 못하고 묻힌다. 그래서 완료 처리를 할 때는 반드시 처음 읽었던 리비전 번호와 현재 리비전이 일치할 때만 완료 도장을 찍도록 조건을 걸었다.
 
-마찬가지로 작업을 예약할 당시에는 개인화 추천에 동의했던 사용자가, AI 서버 장애로 재시도가 30초에서 최대 15분 간격까지(지수 백오프) 밀려 있던 사이에 **개인화 동의를 철회하거나 탈퇴**했을 수도 있다. 그래서 비동기 워커는 외부 호출을 날리기 직전에 사용자의 현재 동의 여부와 계정 상태를 반드시 다시 확인한다.[^1]
+마찬가지로 작업을 예약할 당시에는 개인화 추천에 동의했던 사용자가, AI 서버 장애로 재시도 간격을 두 배씩 넓혀 가며(지수 백오프, 30초에서 최대 15분 간격) 기다리던 사이에 **개인화 동의를 철회하거나 탈퇴**했을 수도 있다. 그래서 비동기 워커는 외부 호출을 날리기 직전에 사용자의 현재 동의 여부와 계정 상태를 반드시 다시 확인한다.[^1]
 
 ## 내부 ID를 ISBN으로 번역하기
 
 프로필 동기화 경계를 닫고 나니 두 번째 균열인 **식별자 불일치**가 기다리고 있었다. 서점 백엔드의 주문, 리뷰, 내 서재 기록은 모두 내부 대리키(`book_id`, `product_id`)로 엮여 있는 반면, 외부 도서 메타데이터로 학습된 AI 서버는 오직 국제 표준 도서 번호인 `ISBN-13`으로만 책을 주고받았다.
 
-그렇다고 백엔드의 모든 외래키를 `ISBN`으로 뜯어고치는 것은 빈대 잡으려다 초가삼간을 태우는 일이다. 실제 운영 도서 카탈로그를 열어 보면 ISBN이 아예 비어 있는 옛날 책도 있고, 오타로 체크 디지트가 깨진 값이나 서로 다른 두 상품에 같은 ISBN이 중복 입력된 오염 데이터도 섞여 있기 때문이다.
+그렇다고 백엔드의 모든 외래키를 `ISBN`으로 뜯어고치는 것은 빈대 잡으려다 초가삼간을 태우는 일이다. 실제 운영 도서 카탈로그를 열어 보면 ISBN이 아예 비어 있는 옛날 책도 있고, 오타로 끝자리 검증 숫자(체크 디지트)가 깨진 값이나 서로 다른 두 상품에 같은 ISBN이 중복 입력된 오염 데이터도 섞여 있기 때문이다.
 
 <figure class="bv-figure">
   <div class="bv-header">

@@ -1,6 +1,6 @@
 # 라이팅 원칙 (Writing Principles)
 
-`kciter.so/articles/`의 산문 호흡·서사 전개와 [토스의 8가지 라이팅 원칙](https://toss.tech/article/8-writing-principles-of-toss), [토스 TW의 AI 스킬 설계 사례](https://toss.tech/article/technical-writing-5)를 `023-dev.github.io` 기술 블로그에 맞게 통합한 문장·퇴고 기준이다.
+`kciter.so/articles/`의 산문 호흡·서사 전개, `tech.buzzvil.com`의 일상어 번역·의사결정 경계 서술, 그리고 [토스의 8가지 라이팅 원칙](https://toss.tech/article/8-writing-principles-of-toss)·[토스 TW의 AI 스킬 설계 사례](https://toss.tech/article/technical-writing-5)를 `023-dev.github.io` 기술 블로그에 맞게 통합한 문장·퇴고 기준이다.
 
 규칙을 기계적으로 적용하지 않도록 모든 원칙에 **Incorrect / Correct 예시 쌍**을 함께 둔다. 기본 문체는 **담백한 `~다` 평서체 산문**이다.
 
@@ -9,7 +9,7 @@
 | 계층 | 역할 | 이 저장소의 대응 위치 |
 | --- | --- | --- |
 | **코어밸류 (Core Values)** | 블로그 전체의 보이스(정체성) | 아래 5가지 핵심 가치 |
-| **프린시플 (Principles)** | 문단과 문장을 쓰고 고칠 때의 판단 기준 (`Incorrect`/`Correct` 예시 포함) | 아래 9가지 원칙 |
+| **프린시플 (Principles)** | 문단과 문장을 쓰고 고칠 때의 판단 기준 (`Incorrect`/`Correct` 예시 포함) | 아래 10가지 원칙 |
 | **서사 가이드 (Narrative)** | 도입·전개·브릿지·각주·`마치며` 흐름 | `docs/blog-guide/content.md` |
 | **누적 학습 (Living Rules)** | 실제 작업에서 발견한 교정·예외 | `.agents/skills/*/references/lessons.md` |
 
@@ -21,7 +21,7 @@
 4. **Respect (존중하는)**: 트레이드오프, 실패한 첫 시도, 적용 조건을 숨기거나 성과를 과장하지 않는다.
 5. **Emotional (공감하는)**: 독자가 현업에서 같은 문제를 만났을 때 느끼는 의문과 막막함에서 이야기를 시작한다.
 
-## 3. 9가지 라이팅 프린시플 (Incorrect / Correct 예시)
+## 3. 10가지 라이팅 프린시플 (Incorrect / Correct 예시)
 
 ### 1) Prose over bullets — 개조식 보고서 대신 호흡이 이어지는 산문으로 썼는가?
 
@@ -96,10 +96,19 @@
 - **Incorrect:** `DELETE 쿼리 대신 SELECT 후 ID 단위로 삭제하도록 수정했다.`
 - **Correct:** `언뜻 보면 지울 만료 키가 0건이니 아무 잠금도 걸리지 않을 것 같다. 하지만 실제 MySQL에서 돌려 보면 지울 행이 하나도 없는데도 다른 회원의 INSERT가 멈춰 선다. InnoDB의 REPEATABLE READ가 조건에 해당하는 인덱스의 빈 구간(Gap)까지 잠가 버리기 때문이다.`
 
+### 10) Plain words & Clear boundaries — 전문 용어를 그 자리에서 일상어로 풀고, 맞지 않는 경우까지 밝혔는가?
+
+약어나 도메인 용어(`SWR`, `Single-Flight`, `Outbox`, `커버링 인덱스`, `DLT`, `대사`)가 처음 등장할 때 독자가 이미 다 안다고 가정하지 않고, 한 호흡 안에 **쉬운 일상어나 물리적 동작**으로 풀어 준다. 또한 내 해법의 성공만 자랑하지 않고 **새로 늘어난 부수 비용**(예: 파일 생성 40분, 백그라운드 DB 조회 증가)과 **이 방식이 맞지 않는 역방향 경계(안티 유스케이스)**를 함께 밝혀 독자가 자기 상황에 대입해 판단할 수 있게 돕는다.
+
+- **Incorrect (용어 무해설 투척 + 장점만 서술):**
+  `정책 캐시에 SWR을 적용해 p99를 6.12ms로 개선했다. 따라서 모든 캐시 만료 구간에는 SWR을 도입하는 것이 효과적이다.`
+- **Correct (즉석 일상어 번역 + 부수 비용 + 맞지 않는 경우 명시):**
+  `만료가 임박했을 때 사용자에게는 기존 캐시 값을 먼저 내주고 뒤에서 한 스레드만 조용히 새 값을 채워 넣는 SWR(Stale-While-Revalidate) 방식을 택했다. 덕분에 p99 지연은 6.12ms로 줄었지만, 주기마다 미리 갱신을 돌린 탓에 실제 DB 조회 횟수는 28회에서 50회로 오히려 늘었다. 만약 가격이나 재고처럼 단 몇 초라도 옛 값을 보여 주면 사고가 나는 데이터라면 이 방식은 맞지 않는다.`
+
 ## 4. 리뷰 및 퇴고 시 최종 점검 질문
 
 1. **산문 호흡 (`Prose over bullets`)**: 줄글로 풀어야 할 핵심 원리가 개조식 불릿이나 표로 토막 나 있지 않은가?
 2. **서사 연결 (`Bridge transitions`)**: 섹션 사이에 `---`만 그어져 있고 왜 다음 이야기로 넘어가는지 연결 문장이 빠져 있지 않은가?
 3. **노이즈 제거 (`Focus on key message`)**: PR 번호, 마이그레이션 버전(`V92`), 테스트 개수 나열, 기계적인 체크리스트·요약표가 남아 있지 않은가?
 4. **낭독 자연스러움 (`Easy to speak`)**: `~다` 평서체 어미가 일관되고 소리 내어 읽었을 때 막히는 문장이 없는가?
-5. **오해와 트레이드오프 (`Find hidden emotion` & `Suggest over force`)**: 독자가 품을 법한 의문과 설계의 대가가 본문 맥락 속에 자연스럽게 녹아 있는가?
+5. **일상어 풀이와 적용 경계 (`Plain words & Clear boundaries`)**: 전문 용어가 처음 나올 때 쉬운 일상어로 풀려 있고, 새로 생긴 비용과 '이 해법이 맞지 않는 경우'까지 솔직하게 짚어 주었는가?

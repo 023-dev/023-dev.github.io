@@ -24,7 +24,7 @@ tags:
 
 가장 먼저 걸리는 지점은 커넥션 점유다. MySQL의 Named Lock은 트랜잭션이 아니라 데이터베이스 세션(커넥션)에 귀속된다. 배치가 외부 도서 API에 HTTP 요청을 보내고 응답을 기다리는 두세 시간 동안에도, 락을 쥐고 있는 DB 커넥션 하나는 풀로 돌아가지 못한 채 계속 묶여 있어야 한다.
 
-더 치명적인 약점은 그 연결이 끊어지는 순간에 드러난다. 만약 서버 프로세스 자체는 멀쩡히 살아 있는데 네트워크 순단이나 프록시 타임아웃, `wait_timeout`, 혹은 DB 페일오버로 해당 커넥션만 끊어지면 어떻게 될까? MySQL은 세션이 닫힌 것으로 판단하고 즉시 락을 해제한다. 정작 1번 서버의 배치 스레드는 자기 락이 풀린 줄도 모른 채 외부 API를 계속 호출하고 있는데, 락이 비었다고 판단한 2번 서버가 똑같은 배치를 새로 시작해 버리는 것이다.
+더 치명적인 약점은 그 연결이 끊어지는 순간에 드러난다. 만약 서버 프로세스 자체는 멀쩡히 살아 있는데 네트워크 순단이나 프록시 타임아웃, 유휴 연결 제한(`wait_timeout`), 혹은 장애가 난 주 DB 대신 예비 DB로 연결이 넘어가는 전환(페일오버)으로 해당 커넥션만 끊어지면 어떻게 될까? MySQL은 세션이 닫힌 것으로 판단하고 즉시 락을 해제한다. 정작 1번 서버의 배치 스레드는 자기 락이 풀린 줄도 모른 채 외부 API를 계속 호출하고 있는데, 락이 비었다고 판단한 2번 서버가 똑같은 배치를 새로 시작해 버리는 것이다.
 
 > 작업의 수명과 데이터베이스 커넥션의 수명이 다를 때, 세션에 묶인 락은 언제든 조용히 풀릴 수 있다.
 
@@ -75,63 +75,71 @@ ShedLock으로 갈아타면서 커넥션 점유와 조용한 락 해제 위험�
 <figure class="bv-figure">
   <div class="bv-header">
     <p class="bv-title">서버 강제 종료(kill -9) 시 락 만료와 이어받기 흐름 비교</p>
-    <p class="bv-subtitle">6시간 고정 락(Before)과 KeepAliveLockProvider + 완료 기록 테이블(After)의 복구 동작</p>
+    <p class="bv-subtitle">6시간 고정 락(AS-IS)과 10분 만료·5분 자동 연장 + 완료 기록 테이블(TO-BE)의 복구 동작</p>
   </div>
-  <svg class="bv-svg" viewBox="0 0 760 356" role="img" aria-label="6시간 고정 락에서는 kill -9 발생 시 당일 수집이 누락되지만, 10분 만료와 5분 자동 연장 및 완료 기록 테이블을 적용하면 다른 서버가 남은 작업을 이어받아 완주하는 흐름 비교 다이어그램">
+  <svg class="bv-svg" viewBox="0 0 760 364" role="img" aria-label="AS-IS 6시간 고정 락에서는 1번 kill -9 발생 시 해제 SQL이 실행되지 않아 2번 오전 9시까지 락이 막히고 당일 수집이 누락되지만, TO-BE에서는 1번 연장 중단 후 최대 10분 뒤 락이 풀리고 2번 다음 30분 주기에 다른 서버가 완료 기록을 확인해 이어받아 완주하는 흐름 비교 다이어그램">
     <!-- Before: Bad case -->
-    <rect x="16" y="12" width="728" height="122" rx="14" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
-    <rect x="32" y="26" width="124" height="24" rx="12" fill="var(--bv-bad)" />
-    <text x="94" y="42" text-anchor="middle" fill="#ffffff" font-size="11.5" font-weight="600">Before · 6시간 고정 락</text>
-    <text x="168" y="42" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="500">강제 종료 시 6시간 락 잔류 → 당일 수집 통째로 누락</text>
+    <rect x="16" y="12" width="728" height="126" rx="14" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+    <rect x="32" y="26" width="128" height="24" rx="12" fill="var(--bv-bad)" />
+    <text x="96" y="42" text-anchor="middle" fill="#ffffff" font-size="11.5" font-weight="600">AS-IS · 6시간 고정 락</text>
+    <text x="172" y="42" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="500">서버가 죽어도 테이블엔 '오전 9시까지 잠금'이 그대로 남는다</text>
 
-    <rect x="32" y="64" width="166" height="52" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="115" y="86" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">Server 1 · 03:00 시작</text>
-    <text x="115" y="104" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">lock_until = 09:00</text>
+    <rect x="32" y="68" width="166" height="52" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="115" y="90" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">1번 서버 · 03:00 시작</text>
+    <text x="115" y="108" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">오전 9시까지 미리 잠금</text>
 
-    <line x1="204" y1="90" x2="250" y2="90" stroke="var(--bv-bad)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+    <line x1="204" y1="94" x2="250" y2="94" stroke="var(--bv-bad)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
 
-    <rect x="256" y="64" width="150" height="52" rx="10" fill="var(--bv-node)" stroke="var(--bv-bad-border)" />
-    <text x="331" y="86" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="600">kill -9 강제 종료</text>
-    <text x="331" y="104" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">락 해제 SQL 미실행</text>
+    <rect x="256" y="68" width="150" height="52" rx="10" fill="var(--bv-node)" stroke="var(--bv-bad-border)" />
+    <circle cx="256" cy="68" r="11" fill="var(--bv-bad)" />
+    <text x="256" y="72" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">1</text>
+    <text x="331" y="90" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="600">kill -9 강제 종료</text>
+    <text x="331" y="108" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">잠금 해제 쿼리 실행 못 함</text>
 
-    <line x1="412" y1="90" x2="458" y2="90" stroke="var(--bv-bad)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+    <line x1="412" y1="94" x2="458" y2="94" stroke="var(--bv-bad)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
 
-    <rect x="464" y="64" width="262" height="52" rx="10" fill="var(--bv-node)" stroke="var(--bv-bad-border)" />
-    <text x="595" y="86" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="600">Blocked · 09:00까지 락 점유</text>
-    <text x="595" y="104" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">하루 1회 스케줄 → 다음 날까지 수집 누락</text>
+    <rect x="464" y="68" width="262" height="52" rx="10" fill="var(--bv-node)" stroke="var(--bv-bad-border)" />
+    <circle cx="464" cy="68" r="11" fill="var(--bv-bad)" />
+    <text x="464" y="72" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">2</text>
+    <text x="595" y="90" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="600">오전 9시까지 아무도 못 들어감</text>
+    <text x="595" y="108" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">하루 1번 스케줄 → 그날 수집 통째로 누락</text>
 
     <!-- After: Good case -->
-    <rect x="16" y="152" width="728" height="190" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
-    <rect x="32" y="168" width="184" height="24" rx="12" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
-    <text x="124" y="184" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11.5" font-weight="600">After · 10분 만료 + 5분 자동 연장</text>
-    <text x="228" y="184" fill="var(--bv-muted)" font-size="12.5" font-weight="500">연장 중단 후 만료 → 30분 재시도로 다른 서버가 이어받기</text>
+    <rect x="16" y="156" width="728" height="194" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+    <rect x="32" y="172" width="188" height="24" rx="12" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+    <text x="126" y="188" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11.5" font-weight="600">TO-BE · 10분 만료 + 5분 연장</text>
+    <text x="232" y="188" fill="var(--bv-muted)" font-size="12.5" font-weight="500">살아 있을 때만 연장하고, 죽으면 곧 풀려 다른 서버가 이어받는다</text>
 
     <!-- Row 1: Server 1 -->
-    <rect x="32" y="206" width="180" height="52" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="122" y="228" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">Server 1 · 정상 실행</text>
-    <text x="122" y="246" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">5분마다 lock_until 자동 연장</text>
+    <rect x="32" y="212" width="180" height="52" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="122" y="234" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">1번 서버 · 정상 실행</text>
+    <text x="122" y="252" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">5분마다 만료 시각 연장</text>
 
-    <line x1="218" y1="232" x2="262" y2="232" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+    <line x1="218" y1="238" x2="262" y2="238" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
 
-    <rect x="268" y="206" width="180" height="52" rx="10" fill="var(--bv-node)" stroke="var(--bv-bad-border)" />
-    <text x="358" y="228" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="600">kill -9 · 연장 스레드 중단</text>
-    <text x="358" y="246" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">최대 10분 뒤 락 자동 만료</text>
+    <rect x="268" y="212" width="180" height="52" rx="10" fill="var(--bv-node)" stroke="var(--bv-bad-border)" />
+    <circle cx="268" cy="212" r="11" fill="var(--bv-good)" />
+    <text x="268" y="216" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">1</text>
+    <text x="358" y="234" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">죽으면 연장 스레드도 중단</text>
+    <text x="358" y="252" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">최대 10분 뒤 잠금이 저절로 풀림</text>
 
-    <line x1="454" y1="232" x2="498" y2="232" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
+    <line x1="454" y1="238" x2="498" y2="238" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
 
-    <rect x="504" y="206" width="222" height="52" rx="10" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
-    <text x="615" y="228" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="600">Server 2 · 다음 30분 주기 진입</text>
-    <text x="615" y="246" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11.5">완료 기록 없음 확인 → 이어받아 완주</text>
+    <rect x="504" y="212" width="222" height="52" rx="10" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+    <circle cx="504" cy="212" r="11" fill="var(--bv-good)" />
+    <text x="504" y="216" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">2</text>
+    <text x="615" y="234" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="600">2번 서버 · 다음 30분 주기 진입</text>
+    <text x="615" y="252" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11.5">완료 도장 없음 확인 → 남은 수집 완주</text>
 
     <!-- Bottom status line inside After -->
-    <rect x="32" y="274" width="694" height="50" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
-    <text x="379" y="295" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">완주 후 new_book_import_completion에 당일 완료 기록</text>
-    <text x="379" y="313" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">이후 03:00~06:30 남은 30분 주기 시도는 알림 없이 조용히 건너뜀</text>
+    <rect x="32" y="280" width="694" height="50" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+    <text x="379" y="301" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">완주 후 완료 테이블에 오늘 날짜 기록</text>
+    <text x="379" y="319" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">남은 03:00~06:30 주기는 완료 도장을 보고 외부 API 호출 없이 즉시 종료</text>
   </svg>
   <div class="bv-banner bv-banner--good">2대 서버 kill -9 실측 검증 · 종료 35초 뒤 2번 서버가 락을 획득해 80건 전량 완주 (중복 조회 1건)</div>
 </figure>
 
-이 모순을 풀려면 처음부터 긴 만료 시간을 주는 대신, **짧은 만료 시간을 주고 살아 있는 동안에만 주기적으로 연장**해야 한다. ShedLock이 제공하는 `KeepAliveLockProvider`를 신간 배치 전용으로 감싸 `lockAtMostFor`를 6시간에서 **10분(`PT10M`)**으로 대폭 줄였다. 배치가 도는 동안 별도의 스케줄러 스레드가 만료 시간의 절반 주기인 5분마다 `lock_until`을 뒤로 밀어 주고, 만약 프로세스가 `kill -9`로 죽으면 연장 스레드도 함께 사라지므로 늦어도 10분 뒤에는 락이 자연스럽게 풀린다. 10분이라는 값은 일시적인 GC 멈춤이나 짧은 DB 지연에는 흔들리지 않으면서도, 뒤이어 설명할 30분 재시도 주기와 겹치지 않도록 1:3의 여유를 둔 시간이다.
+이 모순을 풀려면 처음부터 긴 만료 시간을 주는 대신, **짧은 만료 시간을 주고 살아 있는 동안에만 주기적으로 연장**해야 한다. 기존 6시간 고정 락에서는 프로세스가 죽는 순간 해제 쿼리가 사라지면서(①) 오전 9시까지 다른 서버의 진입이 통째로 막혔다(②). 반면 바뀐 구조에서는 ShedLock의 `KeepAliveLockProvider`로 만료 시간을 **10분(`PT10M`)**으로 줄이고, 살아 있는 동안만 5분마다 만료 시각을 뒤로 밀어 준다. 만약 프로세스가 `kill -9`로 죽으면 연장 스레드도 함께 멈추므로 늦어도 10분 뒤에는 잠금이 저절로 풀리고(①), 다음 30분 주기에 깨어난 2번 서버가 남은 수집을 이어받아 완주한다(②). 10분이라는 값은 일시적인 GC 멈춤이나 짧은 DB 지연에는 흔들리지 않으면서도 30분 재시도 주기와 겹치지 않도록 1:3의 여유를 둔 시간이다.
 
 ```java
 @Bean
@@ -168,7 +176,7 @@ public void importNewBooks() {
 
 실제로 로컬에서 애플리케이션 서버 두 대를 띄워 놓고, 1번 서버가 후보 80건을 한창 수집하는 도중 `kill -9`로 프로세스를 강제 종료해 보았다.[^2] 1번 서버가 살아 있던 동안에는 자동 연장 덕분에 2번 서버가 진입을 건너뛰었지만, 1번 서버를 죽이자 만료 시간이 지난 뒤 **35초 만에 2번 서버가 락을 넘겨받아 남은 도서를 끝까지 등록**했다. 1번 서버가 미처 저장하지 못하고 죽었던 마지막 도서 1건만 상세 조회가 한 번 더 일어났을 뿐, 80건 전량이 누락 없이 채워졌고 이후 스케줄은 완료 기록을 보고 조용히 멈췄다.
 
-물론 이 구조에도 의식하고 있어야 할 경계는 있다. 만약 서버는 살아 있는데 DB 장애 등으로 10분 동안 락 연장에 계속 실패하면 두 서버가 잠시 겹쳐 실행될 수 있다. 다만 그런 최악의 순간에도 도서 ISBN 고유 제약과 일일 호출 예산 테이블이 DB 층에서 데이터 정합성을 지켜 주므로, 외부 API 조회만 일부 중복될 뿐 데이터가 깨지지는 않는다. 또한 후보와 후보 사이에서 3시간 실행 상한을 검사하도록 두었기 때문에, 단일 HTTP 호출 하나가 영원히 응답하지 않고 멈춰 서면 연장 스레드만 계속 돌아갈 수 있다. 따라서 짧은 락 자동 연장은 반드시 외부 HTTP 클라이언트의 읽기 타임아웃과 한 쌍으로 묶여야 안전하다.
+물론 이 구조에도 의식하고 있어야 할 경계와 맞지 않는 경우가 분명히 있다. 먼저 ShedLock은 줄을 서서 내 차례를 기다리는 잠금이 아니라, 이미 누군가 잡고 있으면 즉시 포기하고 돌아가는 **스케줄러 전용 잠금**이다. 따라서 주문 결제나 재고 차감처럼 동시에 들어온 사용자 요청을 순서대로 모두 처리해 주어야 하는 온라인 API에는 절대 쓰면 안 된다. 또한 서버는 살아 있는데 DB 장애로 10분 동안 연장에 계속 실패하면 두 서버가 잠시 겹쳐 돌 수 있으므로, 반드시 ISBN 고유 제약 같은 DB 층의 멱등 방어선과 외부 HTTP 읽기 타임아웃이 한 쌍으로 묶여 있어야 안전하다.
 
 ## 마치며
 
