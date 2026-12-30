@@ -12,7 +12,6 @@ tags:
   - 분산락
 ---
 
-import BatchLockSimulator from "../../../../components/visual/simulators/BatchLockSimulator";
 import NamedLockFaultMotion from "../../../../components/visual/simulators/NamedLockFaultMotion";
 import SingleLockMechanismMotion from "../../../../components/visual/simulators/SingleLockMechanismMotion";
 
@@ -30,11 +29,11 @@ import SingleLockMechanismMotion from "../../../../components/visual/simulators/
 
 먼저 `SELECT ... FOR UPDATE`로 대표되는 **비관적 락(Pessimistic Lock)**은 가장 먼저 후보에서 제외했습니다. 비관적 락은 특정 데이터 행을 트랜잭션이 끝날 때까지 배타적으로 점유하는 방식입니다. 선착순 쿠폰 수량이나 포인트 잔액 차감처럼 수십 밀리초 안에 끝나는 짧은 행 단위 경합에서는 가장 직관적이고 확실하게 동작합니다. 하지만 신간 등록 배치는 특정 행 하나를 수정하는 작업이 아니라 외부 도서 서버에 반복해서 HTTP 요청을 보내는 작업입니다. 배치 전체를 하나의 큰 트랜잭션으로 묶어 잠금을 유지하려 하면, 외부 네트워크 응답을 기다리는 동안 트랜잭션과 커넥션이 열린 채로 유지되어 데이터베이스 전반의 성능에 부담을 주게 됩니다.
 
-<SingleLockMechanismMotion kind="pessimistic" client:visible />
+<SingleLockMechanismMotion kind="pessimistic" />
 
 다음으로 살펴본 **Redis 기반 분산 락**(Lettuce, Redisson 등)은 만료 시간(TTL)을 가진 잠금을 인메모리에서 빠르게 처리할 수 있다는 장점이 있었습니다. 초당 수백, 수천 건의 요청이 동시에 몰리는 온라인 API 경합이라면 가장 유력한 방식입니다. 다만 하루에 한 번 실행되는 내부 수집 배치를 잠그기 위해 잠금 전용 Redis 구성을 추가하고, 마스터 노드 장애 시 예비 노드로 역할이 넘어가는 전환(페일오버) 과정의 잠금 유실 가능성까지 별도로 관리하는 것은 현재 시스템 규모에 비해 과한 구성이라고 판단했습니다.
 
-<SingleLockMechanismMotion kind="redis" client:visible />
+<SingleLockMechanismMotion kind="redis" />
 
 그렇게 마지막으로 남은 선택지가 **MySQL Named Lock(`GET_LOCK` / `RELEASE_LOCK`)**이었습니다. 흔히 사용자 수준 잠금(User-Level Lock)이라고도 부르는 네임드 락은 테이블이나 데이터 행을 잠그는 대신, `'new_book_import'` 같은 임의의 문자열 이름 자체에 잠금을 걸고 해제하는 MySQL 내장 함수입니다.
 
@@ -60,14 +59,11 @@ SELECT RELEASE_LOCK('new_book_import');
       <li><code>RELEASE_LOCK(str)</code>: 지정한 문자열 이름의 잠금을 해제합니다. 정상적으로 해제되면 <code>1</code>을 반환하지만, 잠금을 획득했던 세션이 아닌 다른 세션에서 호출하면 해제되지 않고 <code>0</code>을 반환하며, 존재하지 않는 잠금이면 <code>NULL</code>을 반환합니다.</li>
     </ul>
   </div>
-  <div class="bv-info__source">
-    출처: <a href="https://techblog.woowahan.com/2631/" target="_blank" rel="noopener noreferrer">우아한형제들 기술블로그 — MySQL을 이용한 분산락으로 여러 서버에 걸친 동시성 관리</a>
-  </div>
 </div>
 
 이 방식이 당시 가장 적합해 보였던 이유는 두 가지였습니다. 첫째는 별도의 인프라를 새로 구축하지 않고도 이미 사용 중인 MySQL만으로 분산 환경의 작업 단위를 잠글 수 있다는 점이었습니다. 둘째는 **트랜잭션과의 독립성**이었습니다. 네임드 락은 트랜잭션이 커밋되거나 롤백되어도 자동으로 해제되지 않고 커넥션(세션) 단위로 유지됩니다. 따라서 잠금 획득용 커넥션과 실제 도서를 저장하는 비즈니스 트랜잭션의 커넥션을 분리해 두면, 내부에서 도서 한 권을 등록할 때마다 짧은 저장 트랜잭션이 수백 번 커밋되거나 롤백되더라도 배치 잠금은 풀리지 않고 안정적으로 유지됩니다.
 
-<SingleLockMechanismMotion kind="named" client:visible />
+<SingleLockMechanismMotion kind="named" />
 
 주의할 점은 잠금을 획득한 커넥션과 해제하는 커넥션이 반드시 동일해야 한다는 것입니다. 스프링의 일반적인 트랜잭션이나 `JdbcTemplate`에 그대로 맡기면 `GET_LOCK`과 `RELEASE_LOCK`이 커넥션 풀에서 서로 다른 커넥션을 빌려 실행되면서 잠금이 풀리지 않는 문제가 생길 수 있습니다. 그래서 `DataSource`에서 커넥션 하나를 직접 꺼내 `try-finally` 구문 안에서 획득과 해제를 같은 커넥션으로 처리하도록 구성해 적용했고, 스케줄 시각에 두 서버가 동시에 진입하더라도 `1`을 반환받은 한 대만 배치를 실행하고 `0`을 받은 서버는 조용히 종료되었습니다. 한동안은 현재 아키텍처에서 가장 단순하고 합리적인 선택이라고 생각했습니다.
 
@@ -87,7 +83,7 @@ SELECT RELEASE_LOCK('new_book_import');
 
 <NamedLockFaultMotion mode="overview" client:visible />
 
-첫 번째는 **비정상 종료 시의 좀비 커넥션(Zombie Connection) 문제**입니다(①). 잠금을 쥐고 있던 애플리케이션 컨테이너가 메모리 부족(OOM Kill)이나 호스트 장애로 강제 종료되거나 네트워크가 갑작스럽게 단절되면, 코드에 작성해 둔 `try-finally` 블록의 `RELEASE_LOCK`은 실행조차 되지 못합니다. 특히 정상적인 TCP 연결 종료(FIN) 패킷마저 DB에 전달되지 못한 채 연결이 끊기면, MySQL 입장에서는 이미 사라진 서버의 세션이 아직 살아 있는 것처럼 남게 됩니다([MySQL Named Lock의 세션 한계](https://velog.io/@hds650588/Named-Lock-%EB%8C%80%EC%8B%A0-ShedLock-%EC%82%AC%EC%9A%A9%ED%95%98%EC%9E%90)). 운영체제의 TCP keepalive 타임아웃이 이 죽은 세션을 거두어 가기 전까지 네임드 락은 계속 잠긴 채로 고착되고, 대신 작업을 수행해야 할 다른 정상 인스턴스의 스케줄러까지 `0`을 반환받아 실행이 막히게 됩니다.
+첫 번째는 **비정상 종료 시의 좀비 커넥션(Zombie Connection) 문제**입니다(①). 잠금을 쥐고 있던 애플리케이션 컨테이너가 메모리 부족(OOM Kill)이나 호스트 장애로 강제 종료되거나 네트워크가 갑작스럽게 단절되면, 코드에 작성해 둔 `try-finally` 블록의 `RELEASE_LOCK`은 실행조차 되지 못합니다. 특히 정상적인 TCP 연결 종료(`FIN`이나 `RST`) 패킷마저 전달되지 못한 채 연결이 끊어지면, MySQL 서버는 반대편 프로세스가 이미 사라졌다는 사실을 즉시 알 방법이 없어 해당 세션을 여전히 살아 있는 연결로 유지합니다. 운영체제의 TCP keepalive나 유휴 연결 타임아웃이 이 죽은 세션을 거두어 가기 전까지 네임드 락은 계속 잠긴 채로 고착되고, 대신 작업을 수행해야 할 다른 정상 인스턴스의 스케줄러까지 `0`을 반환받아 실행이 막히게 됩니다.
 
 <NamedLockFaultMotion mode="zombie" client:visible />
 
@@ -101,7 +97,7 @@ SELECT RELEASE_LOCK('new_book_import');
 
 세션으로부터 잠금을 분리하기 위해 도입한 도구가 오픈소스 스케줄러 잠금 라이브러리인 **ShedLock**입니다. ShedLock은 특정 DB 세션을 내내 붙잡고 있는 대신, 외부 저장소의 테이블에 **이 작업을 언제까지 잠가 둘 것인가라는 만료 시각(`lock_until`)을 기록해 시간 기반 임대(Lease) 방식으로 잠금을 관리**합니다.
 
-ShedLock을 MySQL과 연동하면 기존 네임드 락의 수동 커넥션 유지 구조가 아래처럼 단순한 테이블 하나로 대체됩니다([ShedLock 테이블 구조와 동작 원리](https://dkswnkk.tistory.com/731)).
+ShedLock을 MySQL과 연동하면 기존 네임드 락의 수동 커넥션 유지 구조가 아래처럼 네 개의 컬럼으로 이루어진 단순한 테이블 하나로 대체됩니다.
 
 ```sql
 CREATE TABLE shedlock (
@@ -113,13 +109,13 @@ CREATE TABLE shedlock (
 );
 ```
 
-내부 동작은 **잠금 획득 → 잠금 유지 → 잠금 해제** 순서로 진행됩니다. 스케줄러가 실행될 때마다 테이블에 새로운 행을 계속 쌓는(`INSERT`) 방식이 아니라, 최초 실행 시점에 작업 이름(`name`)으로 행이 한 번 생성된 뒤에는 **단 한 줄의 레코드에서 `lock_until` 시각만 `UPDATE`하며 재사용**합니다. 덕분에 스케줄러가 수천 번 실행되더라도 잠금 테이블에 불필요한 이력 데이터가 누적되지 않습니다.
+테이블의 기본 키인 `name`은 배치 작업을 구분하는 고유 식별자(`'new_book_import'`)이고, `lock_until`은 이 잠금이 언제까지 유효한지를 나타내는 만료 시각입니다. 현재 시각이 `lock_until`보다 이전이면 잠금이 걸려 있는 상태이고, 그 시각이 지나면 만료되어 다른 서버가 새로 선점할 수 있는 상태가 됩니다. 나머지 `locked_at`과 `locked_by`에는 잠금을 획득한 시각과 인스턴스 식별 정보(호스트명 등)가 함께 기록되어 현재 어떤 서버가 배치를 돌리고 있는지 테이블만 조회해도 바로 파악할 수 있습니다.
 
-잠금을 선점하는 과정 역시 블로킹 대기 없이 단 한 번의 조건부 `UPDATE`(`WHERE name = ? AND lock_until <= 현재시각`)로 끝납니다. 먼저 쿼리를 성공시켜 `lock_until`을 미래 시각으로 갱신한 인스턴스 한 대만 배치를 실행하고, 반영된 행 수가 `0`인 나머지 인스턴스들은 기다리지 않고 즉시 해당 주기를 건너뜁니다.
+실제 스케줄 실행 시 내부 동작은 **잠금 획득 → 잠금 유지 → 잠금 해제**의 세 단계로 이루어집니다. 먼저 잠금 획득 단계는 실행될 때마다 새 이력 행을 계속 쌓는(`INSERT`) 방식이 아닙니다. 해당 작업 이름으로 처음 실행될 때만 행이 한 번 생성되고, 그 이후부터는 기본 키로 잡힌 **단 한 줄의 레코드에서 `lock_until` 시각만 조건부 `UPDATE`로 갱신하며 재사용**합니다. 스케줄 시각이 돌아오면 각 서버는 `WHERE name = 'new_book_import' AND lock_until <= 현재시각` 조건으로 `lock_until`을 최대 잠금 시각(`현재시각 + lockAtMostFor`)까지 연장하는 쿼리를 실행합니다. 데이터베이스의 행 단위 원자성 덕분에 먼저 조건을 통과해 반영 행 수(`1`)를 돌려받은 인스턴스 한 대만 배치를 실행하고, 이미 미래 시각으로 갱신된 뒤에 도착해 `0`을 돌려받은 나머지 인스턴스들은 대기하지 않고 즉시 해당 주기를 건너뜁니다.
 
-아래 시뮬레이터에서 ShedLock이 배치 시작 후 서버 강제 종료와 유휴 연결 단절 상황을 어떻게 처리하는지 직접 확인해 볼 수 있습니다.
+잠금 유지와 해제 단계에서는 네임드 락이 안고 있던 세션 결합이 완전히 사라집니다. 선점 `UPDATE` 쿼리가 커밋되는 즉시 커넥션은 수 밀리초 만에 HikariCP 풀로 반납되므로, 배치가 외부 도서 API를 호출하는 내내 잠금을 유지하기 위해 붙잡고 있는 DB 커넥션은 0개입니다. 배치가 정상적으로 끝나면 다시 풀에서 새 커넥션을 잠깐 빌려 `lock_until`을 현재 시각(단, 최소 유지 시간인 `lockAtLeastFor`가 아직 남았다면 그 시각)으로 앞당기는 짧은 `UPDATE` 한 번으로 잠금을 해제합니다.
 
-<BatchLockSimulator client:visible />
+<SingleLockMechanismMotion kind="shedlock" />
 
 | 비교 기준 | MySQL Named Lock (`GET_LOCK`) | ShedLock (MySQL 시간 기반) |
 | --- | --- | --- |
