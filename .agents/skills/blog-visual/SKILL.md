@@ -33,7 +33,8 @@ description: Use when creating Grok News-style UI diagrams, architecture maps, G
      - 단순 전후 막대뿐 아니라 **단계별 소요 시간 분할 막대(Stage Breakdown Bar)**를 활용해 `준비 | 새로 생긴 단계(예: 자체 웜업, 파일 생성) | 본 작업`처럼 새로 추가된 비용까지 숨기지 않고 시간축 위에 나란히 보여 준다.
      - 동시성 경합이나 스로틀링은 **병렬 워커·스레드 대기 타임라인 히트맵(Concurrency Wait Timeline)**으로 행(워커 1~N) × 시간축 위의 실행 구간(무채색)과 잠금·대기 구간(`var(--bv-bad)`)을 대비시켜 직관을 연다.
      - 추이·시계열 차트는 수평 그리드만 최소한으로 남기고, 별도 범례 상자 대신 끝점 마커나 변화 시점 위에 직접 숫자와 짧은 설명을 꽂는다.
-5. **접근성**: 모든 `<svg>`에 `role="img"`와 `aria-label="핵심 내용 설명"`을 넣는다.
+5. **이모지 금지·겹침 0건**: SVG 도식과 시뮬레이터 안에는 이모지·장식 기호(`🔒`, `⏳`, `⚠`, `✕`)를 쓰지 않고 짧은 글자 라벨로 표현한다. 텍스트·박스·화살표 라벨은 서로 겹치지 않게 배치한다.
+6. **접근성**: 모든 `<svg>`에 `role="img"`와 `aria-label="핵심 내용 설명"`을 넣는다.
 
 ## 마크다운(`.md`) vs MDX(`.mdx`) 및 인터랙티브 시뮬레이터(`kciter.so` 스타일) 사용법
 
@@ -47,4 +48,5 @@ description: Use when creating Grok News-style UI diagrams, architecture maps, G
 ## 작성 후 검증
 
 1. `npm run verify`를 실행해 마크다운 오류, `.md` 도식 내 빈 줄·들여쓰기 위반, 깨진 참조가 없는지 확인한다.
-2. 배포 전 `npm run build && npm run verify -- --check-dist`를 실행해 빌드된 HTML(`dist/`)에서 SVG 태그가 코드블록으로 누출되지 않았는지와 라이트/다크 토큰 정합성을 검증한다.
+2. 도식을 만들거나 고치면 렌더된 화면을 라이트/다크 모드로 직접 열어 텍스트·박스 겹침과 잘림이 없는지 확인한다. 좌표 계산만으로는 실제 글꼴 폭 때문에 생기는 겹침을 놓친다.
+3. 배포 전 `npm run build && npm run verify -- --check-dist`를 실행해 빌드된 HTML(`dist/`)에서 SVG 태그가 코드블록으로 누출되지 않았는지와 라이트/다크 토큰 정합성을 검증한다.

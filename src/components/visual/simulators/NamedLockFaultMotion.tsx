@@ -9,8 +9,8 @@ export default function NamedLockFaultMotion({ mode }: { mode: FaultMode }) {
 		: "세션 단절 시 암시적 잠금 해제 · Implicit Lock Release";
 
 	const bottomBannerText = isZombie
-		? "⚠ 인스턴스는 강제 종료됐지만 MySQL에 좀비 세션이 남아 잠금이 고착되고, 정상 인스턴스의 실행까지 막힙니다"
-		: "⚠ 인스턴스는 살아 있는데 유휴 DB 세션만 끊어지면서 잠금이 암시적으로 풀려, 두 인스턴스가 동시에 배치를 실행합니다";
+		? "인스턴스는 강제 종료됐지만 MySQL에 좀비 세션이 남아 잠금이 고착되고, 정상 인스턴스의 실행까지 막힙니다"
+		: "인스턴스는 살아 있는데 유휴 DB 세션만 끊어지면서 잠금이 암시적으로 풀려, 두 인스턴스가 동시에 배치를 실행합니다";
 
 	return (
 		<div className="bv-sim" role="img" aria-label={`${pillTitle} 시퀀스 다이어그램`}>
@@ -44,7 +44,7 @@ export default function NamedLockFaultMotion({ mode }: { mode: FaultMode }) {
 			>
 				{isZombie ? (
 					<svg
-						viewBox="0 0 720 350"
+						viewBox="0 0 720 374"
 						style={{ display: "block", width: "100%", height: "auto", minWidth: "560px" }}
 						aria-hidden="true"
 					>
@@ -137,17 +137,17 @@ export default function NamedLockFaultMotion({ mode }: { mode: FaultMode }) {
 						</text>
 
 						{/* Lifelines */}
-						<line x1="122" y1="54" x2="122" y2="176" stroke="var(--bv-border-strong)" strokeWidth="1.6" strokeDasharray="5 5" />
-						<line x1="122" y1="246" x2="122" y2="338" stroke="var(--bv-border)" strokeWidth="1.4" strokeDasharray="3 6" />
-						<line x1="360" y1="54" x2="360" y2="338" stroke="var(--bv-border-strong)" strokeWidth="1.6" strokeDasharray="5 5" />
-						<line x1="598" y1="54" x2="598" y2="338" stroke="var(--bv-border-strong)" strokeWidth="1.6" strokeDasharray="5 5" />
+						<line x1="122" y1="54" x2="122" y2="140" stroke="var(--bv-border-strong)" strokeWidth="1.6" strokeDasharray="5 5" />
+						<line x1="122" y1="208" x2="122" y2="362" stroke="var(--bv-border)" strokeWidth="1.4" strokeDasharray="3 6" />
+						<line x1="360" y1="54" x2="360" y2="362" stroke="var(--bv-border-strong)" strokeWidth="1.6" strokeDasharray="5 5" />
+						<line x1="598" y1="54" x2="598" y2="362" stroke="var(--bv-border-strong)" strokeWidth="1.6" strokeDasharray="5 5" />
 
 						{/* Normal lock hold bar before crash */}
 						<rect
 							x="115"
-							y="80"
+							y="78"
 							width="14"
-							height="84"
+							height="52"
 							rx="4"
 							fill="var(--bv-group)"
 							stroke="var(--bv-border-strong)"
@@ -159,7 +159,7 @@ export default function NamedLockFaultMotion({ mode }: { mode: FaultMode }) {
 							x="353"
 							y="168"
 							width="14"
-							height="160"
+							height="184"
 							rx="4"
 							fill="var(--bv-bad-tint)"
 							stroke="var(--bv-bad)"
@@ -193,85 +193,86 @@ export default function NamedLockFaultMotion({ mode }: { mode: FaultMode }) {
 							1 반환 (세션 A가 잠금 획득 후 배치 시작)
 						</text>
 
-						{/* Step 2: Crash on Instance 1 + lost FIN/RST (fault highlighted in red) */}
+						{/* Step 2: Crash on Instance 1 + lost FIN/RST on dedicated Y band (no box at x=264 here!) */}
 						<rect
 							x="20"
-							y="168"
+							y="140"
 							width="204"
-							height="76"
+							height="68"
 							rx="10"
 							fill="var(--bv-bad-tint)"
 							stroke="var(--bv-bad)"
 							strokeWidth="1.6"
 						/>
-						<text x="122" y="190" textAnchor="middle" fill="var(--bv-bad-ink)" fontSize="11.5" fontWeight="700">
-							✕ 2. OOM Kill · 호스트 장애
+						<text x="122" y="161" textAnchor="middle" fill="var(--bv-bad-ink)" fontSize="11.5" fontWeight="700">
+							2. OOM Kill · 호스트 장애
 						</text>
-						<text x="122" y="209" textAnchor="middle" fill="var(--bv-ink)" fontSize="10.5" fontWeight="600">
+						<text x="122" y="179" textAnchor="middle" fill="var(--bv-ink)" fontSize="10.5" fontWeight="600">
 							프로세스 즉시 소멸
 						</text>
-						<text x="122" y="227" textAnchor="middle" fill="var(--bv-bad-ink)" fontSize="10" fontWeight="600">
+						<text x="122" y="196" textAnchor="middle" fill="var(--bv-bad-ink)" fontSize="10" fontWeight="600">
 							finally의 RELEASE_LOCK 미실행
 						</text>
 
 						<line
-							x1="228"
-							y1="206"
-							x2="344"
-							y2="206"
+							x1="226"
+							y1="174"
+							x2="350"
+							y2="174"
 							stroke="var(--bv-bad)"
 							strokeWidth="1.7"
 							strokeDasharray="4 4"
 						/>
-						<text x="286" y="196" textAnchor="middle" fill="var(--bv-bad-ink)" fontSize="10" fontWeight="700">
-							✕ FIN / RST 미전달
+						<text x="288" y="164" textAnchor="middle" fill="var(--bv-bad-ink)" fontSize="10" fontWeight="700">
+							FIN / RST 미전달
 						</text>
 
+						{/* Resulting zombie session box on MySQL placed cleanly below y=214 */}
 						<rect
-							x="264"
-							y="174"
-							width="192"
+							x="258"
+							y="216"
+							width="204"
 							height="64"
 							rx="10"
 							fill="var(--bv-bad-tint)"
 							stroke="var(--bv-bad)"
 							strokeWidth="1.5"
 						/>
-						<text x="360" y="196" textAnchor="middle" fill="var(--bv-bad-ink)" fontSize="11" fontWeight="700">
+						<text x="360" y="238" textAnchor="middle" fill="var(--bv-bad-ink)" fontSize="11" fontWeight="700">
 							좀비 세션 A 잔류 (잠금 고착)
 						</text>
-						<text x="360" y="214" textAnchor="middle" fill="var(--bv-ink)" fontSize="10">
+						<text x="360" y="256" textAnchor="middle" fill="var(--bv-ink)" fontSize="10">
 							죽은 연결을 활성 상태로 인식해
 						</text>
-						<text x="360" y="229" textAnchor="middle" fill="var(--bv-muted)" fontSize="10">
+						<text x="360" y="271" textAnchor="middle" fill="var(--bv-muted)" fontSize="10">
 							TCP keepalive 만료 전까지 유지
 						</text>
 
-						{/* Step 3: Healthy Instance 2 blocked */}
+						{/* Step 3: Healthy Instance 2 blocked below y=300 */}
 						<line
 							x1="592"
-							y1="274"
+							y1="308"
 							x2="374"
-							y2="274"
+							y2="308"
 							stroke="var(--bv-ink)"
 							strokeWidth="1.8"
 							markerEnd="url(#arr-zom-ink)"
 						/>
-						<text x="484" y="267" textAnchor="middle" fill="var(--bv-ink)" fontSize="11" fontWeight="700">
+						<text x="484" y="301" textAnchor="middle" fill="var(--bv-ink)" fontSize="11" fontWeight="700">
 							3. GET_LOCK('new_book_import', 0)
 						</text>
 						<line
 							x1="374"
-							y1="302"
+							y1="336"
 							x2="590"
-							y2="302"
+							y2="336"
 							stroke="var(--bv-bad)"
 							strokeWidth="1.7"
 							strokeDasharray="4 3"
 							markerEnd="url(#arr-zom-bad)"
 						/>
-						<text x="484" y="295" textAnchor="middle" fill="var(--bv-bad-ink)" fontSize="10.5" fontWeight="700">
-							0 반환 · 정상 인스턴스까지 배치 실행 불가
+						<text x="484" y="329" textAnchor="middle" fill="var(--bv-bad-ink)" fontSize="10.5" fontWeight="700">
+							0 반환 · 정상 인스턴스까지 실행 불가
 						</text>
 					</svg>
 				) : (
@@ -421,13 +422,13 @@ export default function NamedLockFaultMotion({ mode }: { mode: FaultMode }) {
 							strokeDasharray="4 4"
 						/>
 						<text x="240" y="147" textAnchor="middle" fill="var(--bv-bad-ink)" fontSize="10.5" fontWeight="700">
-							✕ 2. wait_timeout · 프록시 단절로 유휴 세션 A 종료
+							2. wait_timeout · 프록시 단절로 유휴 세션 A 종료
 						</text>
 
 						<rect
-							x="264"
+							x="252"
 							y="168"
-							width="192"
+							width="216"
 							height="56"
 							rx="10"
 							fill="var(--bv-bad-tint)"
@@ -438,7 +439,7 @@ export default function NamedLockFaultMotion({ mode }: { mode: FaultMode }) {
 							암시적 잠금 해제 발생
 						</text>
 						<text x="360" y="209" textAnchor="middle" fill="var(--bv-muted)" fontSize="10">
-							세션 종료 감지 즉시 이름 잠금 반납
+							세션 종료 즉시 이름 잠금 자동 반납
 						</text>
 
 						{/* Step 3: Instance 2 acquires lock while Instance 1 is still running */}
@@ -470,9 +471,9 @@ export default function NamedLockFaultMotion({ mode }: { mode: FaultMode }) {
 
 						{/* Simultaneous duplicate execution boxes on Instance 1 and Instance 2 */}
 						<rect
-							x="20"
+							x="16"
 							y="264"
-							width="204"
+							width="212"
 							height="68"
 							rx="10"
 							fill="var(--bv-bad-tint)"
@@ -480,19 +481,19 @@ export default function NamedLockFaultMotion({ mode }: { mode: FaultMode }) {
 							strokeWidth="1.6"
 						/>
 						<text x="122" y="286" textAnchor="middle" fill="var(--bv-bad-ink)" fontSize="11" fontWeight="700">
-							⚠ 잠금 상실을 모른 채 실행 지속
+							잠금 상실을 모른 채 실행 지속
 						</text>
 						<text x="122" y="305" textAnchor="middle" fill="var(--bv-ink)" fontSize="10">
 							도서 저장은 다른 커넥션을 써서
 						</text>
 						<text x="122" y="320" textAnchor="middle" fill="var(--bv-muted)" fontSize="10">
-							배치 스레드가 멈추지 않고 계속 진행
+							배치 스레드가 멈추지 않고 진행
 						</text>
 
 						<rect
-							x="496"
+							x="492"
 							y="282"
-							width="204"
+							width="212"
 							height="50"
 							rx="10"
 							fill="var(--bv-bad-tint)"
@@ -500,10 +501,10 @@ export default function NamedLockFaultMotion({ mode }: { mode: FaultMode }) {
 							strokeWidth="1.6"
 						/>
 						<text x="598" y="303" textAnchor="middle" fill="var(--bv-bad-ink)" fontSize="11" fontWeight="700">
-							⚠ 동일 배치 중복 실행 진입
+							동일 배치 중복 실행 진입
 						</text>
 						<text x="598" y="320" textAnchor="middle" fill="var(--bv-ink)" fontSize="10">
-							1번·2번 인스턴스 동시 API 호출 충돌
+							두 인스턴스 동시 API 호출 충돌
 						</text>
 					</svg>
 				)}

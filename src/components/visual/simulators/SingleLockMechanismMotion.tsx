@@ -17,7 +17,7 @@ const SPECS: Record<LockKind, DiagramSpec> = {
 		centerSub: "Row Lock (트랜잭션 귀속)",
 		bottomBannerTone: "bad",
 		bottomBannerText:
-			"⚠ 잠금 수명 = 트랜잭션 수명 · 외부 HTTP 응답을 기다리는 내내 DB 트랜잭션과 커넥션이 열려 있어야 합니다",
+			"잠금 수명 = 트랜잭션 수명 · 외부 HTTP 응답을 기다리는 내내 DB 트랜잭션과 커넥션이 열려 있어야 합니다",
 	},
 	redis: {
 		pillTitle: "Redis 분산 락 · In-Memory TTL Lock",
@@ -236,7 +236,7 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							strokeWidth="1.5"
 						/>
 						<text x="493" y="177" textAnchor="middle" fill="var(--bv-bad-ink)" fontSize="11.5" fontWeight="700">
-							⏳ WAIT (행 잠금 대기)
+							WAIT (행 잠금 대기)
 						</text>
 						<text x="493" y="196" textAnchor="middle" fill="var(--bv-muted)" fontSize="10">
 							1번 TX가 끝날 때까지 블로킹
@@ -253,7 +253,7 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							strokeWidth="1.6"
 						/>
 						<text x="121" y="186" textAnchor="middle" fill="var(--bv-bad-ink)" fontSize="11.5" fontWeight="700">
-							🔒 하나의 거대한 트랜잭션 고정
+							하나의 거대한 트랜잭션 고정
 						</text>
 						<text x="121" y="206" textAnchor="middle" fill="var(--bv-ink)" fontSize="10.5" fontWeight="600">
 							3. 외부 도서 API 순차 호출
@@ -485,9 +485,9 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 						</text>
 
 						<rect
-							x="212"
+							x="204"
 							y="240"
-							width="160"
+							width="176"
 							height="48"
 							rx="8"
 							fill="var(--bv-node)"
@@ -497,7 +497,7 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							별도 클러스터 관리 비용
 						</text>
 						<text x="292" y="276" textAnchor="middle" fill="var(--bv-muted)" fontSize="9.5">
-							마스터 페일오버·Watchdog 운영
+							페일오버·만료 연장 운영 부담
 						</text>
 
 						<line
@@ -675,7 +675,7 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							strokeWidth="1.6"
 						/>
 						<text x="124" y="210" textAnchor="middle" fill="var(--bv-ink)" fontSize="11.5" fontWeight="700">
-							🔒 세션 A 잠금 유지 (TX 독립)
+							세션 A 잠금 유지 (TX 독립)
 						</text>
 						<text x="124" y="229" textAnchor="middle" fill="var(--bv-ink)" fontSize="10.5" fontWeight="600">
 							3. 외부 API 호출 + 도서별 저장
