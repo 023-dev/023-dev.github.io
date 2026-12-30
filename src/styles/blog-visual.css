@@ -534,6 +534,8 @@
 .bv-sim__pill {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
+  white-space: nowrap;
   padding: 0.12rem 0.5rem;
   border-radius: 999px;
   font-size: 0.7rem;
