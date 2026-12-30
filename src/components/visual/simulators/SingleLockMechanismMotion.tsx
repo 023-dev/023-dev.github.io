@@ -510,7 +510,7 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							markerEnd="url(#arr-red-ink)"
 						/>
 						<text x="195" y="309" textAnchor="middle" fill="var(--bv-ink)" fontSize="11" fontWeight="700">
-							4. 소유 토큰 검증 후 DEL (또는 TTL 만료)
+							4. 토큰 검증 후 DEL
 						</text>
 					</svg>
 				)}
