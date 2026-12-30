@@ -13,7 +13,8 @@ tags:
 ---
 
 import BatchLockSimulator from "../../../../components/visual/simulators/BatchLockSimulator";
-import LockCandidatesAnimator from "../../../../components/visual/simulators/LockCandidatesAnimator";
+import NamedLockFaultMotion from "../../../../components/visual/simulators/NamedLockFaultMotion";
+import SingleLockMechanismMotion from "../../../../components/visual/simulators/SingleLockMechanismMotion";
 
 ## 시작하며
 
@@ -25,119 +26,67 @@ import LockCandidatesAnimator from "../../../../components/visual/simulators/Loc
 
 ## 배치를 한 대에서만 실행하는 방법
 
-여러 서버 중 단 한 대만 배치를 수행하게 만들 방법을 찾으면서 **비관적 락**, 외부 인메모리 저장소를 사용하는 **분산 락**, 그리고 MySQL의 **네임드 락(Named Lock)** 순서로 동작 방식을 검토해 보았습니다. 각 잠금 방식이 외부 API를 차례대로 호출하고 도서를 저장하는 배치와 어떻게 맞물리는지 비교해 보았습니다.
-
-<LockCandidatesAnimator client:visible />
+여러 서버 중 단 한 대만 배치를 수행하게 만들 방법을 찾으면서 **비관적 락**, 외부 인메모리 저장소를 사용하는 **분산 락**, 그리고 MySQL의 **네임드 락(Named Lock)** 순서로 동작 방식을 검토해 보았습니다. 각 잠금 방식이 외부 API를 차례대로 호출하고 도서를 저장하는 배치와 어떻게 맞물리는지 하나씩 대입해 보았습니다.
 
 먼저 `SELECT ... FOR UPDATE`로 대표되는 **비관적 락(Pessimistic Lock)**은 가장 먼저 후보에서 제외했습니다. 비관적 락은 특정 데이터 행을 트랜잭션이 끝날 때까지 배타적으로 점유하는 방식입니다. 선착순 쿠폰 수량이나 포인트 잔액 차감처럼 수십 밀리초 안에 끝나는 짧은 행 단위 경합에서는 가장 직관적이고 확실하게 동작합니다. 하지만 신간 등록 배치는 특정 행 하나를 수정하는 작업이 아니라 외부 도서 서버에 반복해서 HTTP 요청을 보내는 작업입니다. 배치 전체를 하나의 큰 트랜잭션으로 묶어 잠금을 유지하려 하면, 외부 네트워크 응답을 기다리는 동안 트랜잭션과 커넥션이 열린 채로 유지되어 데이터베이스 전반의 성능에 부담을 주게 됩니다.
 
-두 번째 후보인 **Redis 기반 분산 락**(Lettuce, Redisson 등)은 만료 시간(TTL)을 가진 잠금을 인메모리에서 빠르게 처리할 수 있다는 장점이 있었습니다. 초당 수백, 수천 건의 요청이 동시에 몰리는 온라인 API 경합이라면 가장 유력한 방식입니다. 다만 하루에 한 번 실행되는 내부 수집 배치를 잠그기 위해 잠금 전용 Redis 구성을 추가하고, 마스터 노드 장애 시 예비 노드로 역할이 넘어가는 전환(페일오버) 과정의 잠금 유실 가능성까지 별도로 관리하는 것은 현재 시스템 규모에 비해 과한 구성이라고 판단했습니다.
+<SingleLockMechanismMotion kind="pessimistic" client:visible />
 
-그렇게 마지막으로 남은 선택지가 **MySQL Named Lock(`GET_LOCK` / `RELEASE_LOCK`)**이었습니다. 네임드 락은 테이블이나 데이터 행이 아니라 `'new_book_import'` 같은 임의의 문자열 이름 자체에 잠금을 획득하고 반납하는 기능입니다.
+다음으로 살펴본 **Redis 기반 분산 락**(Lettuce, Redisson 등)은 만료 시간(TTL)을 가진 잠금을 인메모리에서 빠르게 처리할 수 있다는 장점이 있었습니다. 초당 수백, 수천 건의 요청이 동시에 몰리는 온라인 API 경합이라면 가장 유력한 방식입니다. 다만 하루에 한 번 실행되는 내부 수집 배치를 잠그기 위해 잠금 전용 Redis 구성을 추가하고, 마스터 노드 장애 시 예비 노드로 역할이 넘어가는 전환(페일오버) 과정의 잠금 유실 가능성까지 별도로 관리하는 것은 현재 시스템 규모에 비해 과한 구성이라고 판단했습니다.
+
+<SingleLockMechanismMotion kind="redis" client:visible />
+
+그렇게 마지막으로 남은 선택지가 **MySQL Named Lock(`GET_LOCK` / `RELEASE_LOCK`)**이었습니다. 흔히 사용자 수준 잠금(User-Level Lock)이라고도 부르는 네임드 락은 테이블이나 데이터 행을 잠그는 대신, `'new_book_import'` 같은 임의의 문자열 이름 자체에 잠금을 걸고 해제하는 MySQL 내장 함수입니다.
 
 ```sql
--- 'new_book_import'라는 이름의 잠금을 획득 시도
+-- 'new_book_import' 문자열에 대해 0초(대기 없음) 조건으로 잠금 획득 시도
 SELECT GET_LOCK('new_book_import', 0);
 
 -- (신간 후보 조회 및 도서별 개별 트랜잭션 저장 수행)
 
--- 작업 완료 후 반드시 명시적으로 잠금 해제
+-- 작업 완료 후 반드시 잠금을 획득했던 동일한 세션에서 명시적으로 해제
 SELECT RELEASE_LOCK('new_book_import');
 ```
 
-당시 네임드 락이 가장 적합해 보였던 이유는 두 가지였습니다. 첫째는 별도의 인프라를 새로 구축하지 않고도 이미 사용 중인 MySQL만으로 분산 환경의 작업 단위를 잠글 수 있다는 점이었습니다. 둘째는 **트랜잭션과의 독립성**이었습니다. 배치 시작 시점에 네임드 락을 한 번 획득해 두면, 내부에서 도서 한 권을 등록할 때마다 짧은 저장 트랜잭션이 수천 번 커밋되거나 롤백되더라도 잠금은 풀리지 않고 유지됩니다.
+핵심은 두 함수의 반환값과 세션 동작 방식에 있습니다([우아한형제들 기술블로그 — MySQL을 이용한 분산락으로 여러 서버에 걸친 동시성 관리](https://techblog.woowahan.com/2631/)). `GET_LOCK(str, timeout)`은 지정한 문자열 이름에 대해 `timeout`초 동안 잠금 획득을 시도한 뒤, 획득에 성공하면 `1`, 시간 안에 다른 세션이 잠금을 놓지 않아 실패하면 `0`, 에러가 발생하면 `NULL`을 반환합니다. 배치 스케줄러는 이미 다른 서버가 실행 중일 때 굳이 줄 서서 기다릴 필요가 없으므로 `timeout`을 `0`으로 주어 실패 즉시 건너뛰게 만들 수 있습니다. 작업이 끝난 뒤 호출하는 `RELEASE_LOCK(str)` 역시 정상적으로 해제되면 `1`을 반환하지만, 잠금을 잡았던 세션이 아닌 다른 세션에서 호출하면 `0`, 아예 존재하지 않는 잠금이면 `NULL`을 반환합니다.
 
-실제로 `try-finally` 구문으로 `GET_LOCK`과 `RELEASE_LOCK`을 감싸 적용해 보니 의도한 대로 잘 동작했습니다. 스케줄 시각에 두 서버가 동시에 진입하더라도 먼저 `1`을 반환받은 서버 한 대만 배치를 실행하고, 나머지 서버는 `0`을 받고 조용히 종료되었습니다. 한동안은 현재 아키텍처에서 가장 단순하고 합리적인 선택이라고 생각했습니다.
+이 방식이 당시 가장 적합해 보였던 이유는 두 가지였습니다. 첫째는 별도의 인프라를 새로 구축하지 않고도 이미 사용 중인 MySQL만으로 분산 환경의 작업 단위를 잠글 수 있다는 점이었습니다. 둘째는 **트랜잭션과의 독립성**이었습니다. 네임드 락은 트랜잭션이 커밋되거나 롤백되어도 자동으로 해제되지 않고 커넥션(세션) 단위로 유지됩니다. 따라서 잠금 획득용 커넥션과 실제 도서를 저장하는 비즈니스 트랜잭션의 커넥션을 분리해 두면, 내부에서 도서 한 권을 등록할 때마다 짧은 저장 트랜잭션이 수백 번 커밋되거나 롤백되더라도 배치 잠금은 풀리지 않고 안정적으로 유지됩니다.
+
+<SingleLockMechanismMotion kind="named" client:visible />
+
+주의할 점은 잠금을 획득한 커넥션과 해제하는 커넥션이 반드시 동일해야 한다는 것입니다. 스프링의 일반적인 트랜잭션이나 `JdbcTemplate`에 그대로 맡기면 `GET_LOCK`과 `RELEASE_LOCK`이 커넥션 풀에서 서로 다른 커넥션을 빌려 실행되면서 잠금이 풀리지 않는 문제가 생길 수 있습니다. 그래서 `DataSource`에서 커넥션 하나를 직접 꺼내 `try-finally` 구문 안에서 획득과 해제를 같은 커넥션으로 처리하도록 구성해 적용했고, 스케줄 시각에 두 서버가 동시에 진입하더라도 `1`을 반환받은 한 대만 배치를 실행하고 `0`을 받은 서버는 조용히 종료되었습니다. 한동안은 현재 아키텍처에서 가장 단순하고 합리적인 선택이라고 생각했습니다.
 
 ## 세션에 묶인 잠금의 한계
 
-문제는 다중 인스턴스 운영 환경에서 발생할 수 있는 서버 장애와 재배포 시나리오를 두고 잠금 코드를 다시 점검하면서 드러나기 시작했습니다. [네임드 락을 도입했다가 운영 한계를 마주하고 구조를 바꾼 개발자의 사례](https://velog.io/@hds650588/Named-Lock-%EB%8C%80%EC%8B%A0-ShedLock-%EC%82%AC%EC%9A%A9%ED%95%98%EC%9E%90)처럼, 정상 상황에서는 깔끔해 보였던 구조가 비정상 종료 상황에서는 안전하지 않다는 점을 뒤늦게 발견했습니다.
+문제는 다중 인스턴스 운영 환경에서 컨테이너가 강제 종료되거나 무중단 재배포·네트워크 순단이 일어나는 비정상 상황을 가정해 잠금 코드를 다시 검증하면서 드러났습니다. 정상적으로 시작해 `finally` 블록까지 도달하는 흐름에서는 아무 문제가 없었지만, 애플리케이션 프로세스가 예고 없이 죽거나 중간에 DB 연결이 끊어지는 순간에는 잠금이 영원히 안 풀리거나 반대로 실행 도중에 풀려 버리는 구조적 한계를 안고 있었습니다.
 
-원인은 아이러니하게도 처음에 네임드 락을 선택하게 만들었던 바로 그 특징에 있었습니다.
+원인은 처음에 네임드 락의 장점이라고 여겼던 세션 의존성에 있었습니다. MySQL에서 네임드 락은 트랜잭션에는 묶이지 않는 대신 `GET_LOCK`을 호출한 **데이터베이스 세션(물리 커넥션)** 하나에 전적으로 귀속됩니다. 잠금이 해제되는 조건 역시 해당 세션에서 `RELEASE_LOCK`을 명시적으로 호출하거나, 세션 자체가 종료되어 암시적으로 풀리는 경우뿐입니다.
 
-> 네임드 락은 트랜잭션에는 의존하지 않지만, 그 대신 **데이터베이스 세션(커넥션)**에 전적으로 의존합니다.
+수 밀리초 안에 끝나는 짧은 동시성 제어에서는 이 특성이 크게 문제 되지 않습니다. 하지만 외부 도서 API를 차례대로 호출하며 진행되는 배치에서는 먼저 커넥션 풀 효율부터 떨어졌습니다. 배치가 외부 서버의 HTTP 응답을 기다리는 대부분의 시간 동안 잠금용 커넥션에서는 아무 쿼리도 실행되지 않는데, 세션을 풀에 돌려주는 순간 잠금이 함께 풀려 버리므로 **HikariCP 커넥션 1개를 배치가 끝날 때까지 독점**해야 했습니다. 여기에 획득과 해제를 동일한 물리 커넥션으로 묶기 위한 수동 커넥션 관리 코드가 비즈니스 로직 주변에 얽히는 부담도 있었습니다.
 
-MySQL에서 특정 이름의 네임드 락은 `GET_LOCK`을 호출한 바로 그 DB 세션 하나만 소유할 수 있습니다. 잠금이 해제되는 조건 역시 해당 세션에서 `RELEASE_LOCK`을 명시적으로 호출하거나, 세션 자체가 종료되어 암시적으로 풀리는 경우뿐입니다.
-
-수 밀리초 안에 끝나는 짧은 작업에서는 이 특성이 크게 문제 되지 않습니다. 하지만 외부 도서 API를 차례대로 호출하며 진행되는 배치에서는 먼저 커넥션 풀 효율부터 떨어졌습니다. 배치가 외부 서버의 HTTP 응답을 기다리는 대부분의 시간 동안 실제 DB 쿼리는 실행되지 않는데도, **잠금을 쥐고 있는 DB 커넥션 1개는 커넥션 풀(HikariCP)로 반납되지 못한 채 배치가 끝날 때까지 독점**되어야 했습니다. 또한 획득과 해제를 반드시 동일한 물리 커넥션에서 수행해야 하므로, 서비스 코드 바깥에서 커넥션을 직접 붙잡고 `try-finally`로 생명주기를 관리하는 코드가 비즈니스 로직 주변에 복잡하게 얽히기 시작했습니다.
-
-그리고 커넥션 하나를 오래 점유하는 비효율보다 더 큰 문제는 장애 상황에서 나타났습니다.
+그리고 커넥션 하나를 붙잡고 있는 비효율보다 더 치명적인 문제는 비정상 종료와 연결 단절 상황에서 나타났습니다.
 
 ## 만약 서버가 비정상 종료된다면?
 
-세션과 잠금의 수명이 하나로 묶여 있는 구조는 애플리케이션이 비정상 종료되거나 네트워크 연결이 흔들릴 때 양방향으로 문제를 일으킵니다.
+세션과 잠금의 수명이 하나로 묶여 있는 구조는 애플리케이션이 비정상 종료되거나 네트워크 연결이 흔들릴 때 양방향으로 장애를 일으킵니다.
 
-<figure class="bv-figure">
-  <div class="bv-header">
-   <p class="bv-title">MySQL Named Lock 아키텍처와 세션 귀속이 만드는 두 가지 장애 지점</p>
-   <p class="bv-subtitle">외부 API를 호출하는 내내 DB 세션을 점유해야 하며, 비정상 다운과 연결 단절에서 서로 다른 장애가 발생합니다.</p>
-  </div>
-  <svg class="bv-svg" viewBox="0 0 760 340" role="img" aria-label="1번 인스턴스가 외부 도서 API를 호출하는 동안 HikariCP 커넥션 1개를 고정 점유해 MySQL Named Lock을 유지할 때, 1번 비정상 서버 다운 시 좀비 커넥션이 남아 2번 인스턴스까지 막히고, 2번 유휴 연결 단절 시 잠금이 조용히 풀려 중복 실행되는 문제 아키텍처 도식">
-   <rect x="18" y="14" width="224" height="142" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
-   <text x="34" y="38" fill="var(--bv-ink)" font-size="12.5" font-weight="700">1번 인스턴스 (배치 실행 서버)</text>
-   <rect x="34" y="50" width="192" height="44" rx="9" fill="var(--bv-node)" stroke="var(--bv-border)" />
-   <text x="130" y="70" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="600">외부 도서 API 순차 호출</text>
-   <text x="130" y="86" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">배치 실행 동안 외부 HTTP 응답 대기</text>
-   <rect x="34" y="102" width="192" height="42" rx="9" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
-   <text x="130" y="121" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11.5" font-weight="600">HikariCP 커넥션 1개 내내 독점</text>
-   <text x="130" y="136" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">세션을 반납하면 락이 풀려 반환 불가</text>
-   <line x1="248" y1="85" x2="282" y2="85" stroke="var(--bv-bad)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
-   <text x="265" y="74" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="10.5" font-weight="600">세션 묶임</text>
-   <rect x="288" y="14" width="212" height="142" rx="14" fill="var(--bv-group)" stroke="var(--bv-border-strong)" />
-   <text x="394" y="38" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="700">MySQL · Named Lock</text>
-   <rect x="304" y="50" width="180" height="94" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
-   <text x="394" y="75" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="700">'new_book_import'</text>
-   <text x="394" y="96" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11" font-weight="600">트랜잭션 무관 · 세션에 귀속</text>
-   <text x="394" y="114" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">RELEASE_LOCK 또는</text>
-   <text x="394" y="129" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">세션 종료 시에만 해제</text>
-   <line x1="506" y1="85" x2="540" y2="85" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
-   <text x="523" y="74" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5" font-weight="600">진입 대기</text>
-   <rect x="546" y="14" width="196" height="142" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
-   <text x="644" y="38" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="700">2번 인스턴스</text>
-   <rect x="562" y="50" width="164" height="94" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
-   <text x="644" y="80" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="600">동일 시각 스케줄러</text>
-   <text x="644" y="101" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">1번 세션이 락을 쥔 동안</text>
-   <text x="644" y="117" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">GET_LOCK 실패 (0 반환)</text>
-   <path d="M350 156 L194 182" fill="none" stroke="var(--bv-bad)" stroke-width="1.8" stroke-dasharray="2 4" stroke-linecap="round" />
-   <path d="M438 156 L566 182" fill="none" stroke="var(--bv-bad)" stroke-width="1.8" stroke-dasharray="2 4" stroke-linecap="round" />
-   <rect x="18" y="186" width="352" height="140" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
-   <circle cx="30" cy="186" r="11" fill="var(--bv-bad)" />
-   <text x="30" y="190" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">1</text>
-   <rect x="48" y="198" width="76" height="20" rx="5" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
-   <text x="86" y="212" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="10.5" font-weight="700">장애 케이스 1</text>
-   <text x="134" y="213" fill="var(--bv-ink)" font-size="12" font-weight="700">서버 비정상 다운 · 네트워크 단절</text>
-   <rect x="34" y="228" width="320" height="84" rx="10" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
-   <text x="194" y="251" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12" font-weight="700">죽은 세션이 남는 '좀비 커넥션'으로 잠금 고착</text>
-   <text x="194" y="272" text-anchor="middle" fill="var(--bv-ink)" font-size="11">RELEASE_LOCK도 TCP 종료 신호도 DB에 닿지 못함</text>
-   <text x="194" y="293" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11" font-weight="600">결과 → 락이 풀리지 않아 살아 있는 2번 서버도 실행 불가</text>
-   <rect x="390" y="186" width="352" height="140" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
-   <circle cx="402" cy="186" r="11" fill="var(--bv-bad)" />
-   <text x="402" y="190" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">2</text>
-   <rect x="420" y="198" width="76" height="20" rx="5" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
-   <text x="458" y="212" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="10.5" font-weight="700">장애 케이스 2</text>
-   <text x="506" y="213" fill="var(--bv-ink)" font-size="12" font-weight="700">앱은 생존 · 유휴 DB 연결만 단절</text>
-   <rect x="406" y="228" width="320" height="84" rx="10" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
-   <text x="566" y="251" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12" font-weight="700">MySQL이 세션 종료로 간주해 잠금을 조용히 해제</text>
-   <text x="566" y="272" text-anchor="middle" fill="var(--bv-ink)" font-size="11">wait_timeout · 프록시 순단으로 DB 커넥션만 먼저 끊김</text>
-   <text x="566" y="293" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11" font-weight="600">결과 → 1번이 도는 도중에 2번 서버까지 중복 실행 진입</text>
-  </svg>
-</figure>
+<NamedLockFaultMotion mode="overview" client:visible />
 
-첫 번째는 [앞서 언급한 네임드 락 전환 사례](https://velog.io/@hds650588/Named-Lock-%EB%8C%80%EC%8B%A0-ShedLock-%EC%82%AC%EC%9A%A9%ED%95%98%EC%9E%90)에서도 핵심 한계로 짚고 있는 **비정상 종료 시의 좀비 커넥션(Zombie Connection) 문제**입니다(①). 잠금을 쥐고 있던 애플리케이션 서버나 컨테이너 호스트가 강제 종료되거나 네트워크가 갑작스럽게 단절되면, 코드에 작성해 둔 `try-finally` 블록의 `RELEASE_LOCK`은 실행조차 되지 못합니다. 특히 정상적인 연결 종료 패킷마저 DB에 전달되지 못한 채 연결이 끊기면, 데이터베이스 입장에서는 이미 사라진 서버의 세션이 아직 살아 있는 것처럼 남게 됩니다. 이 좀비 세션이 타임아웃으로 정리되기 전까지 네임드 락은 계속 잠긴 상태로 남고, 대신 작업을 수행해야 할 다른 정상 인스턴스의 스케줄러까지 잠금을 얻지 못해 실행이 막히게 됩니다.
+첫 번째는 **비정상 종료 시의 좀비 커넥션(Zombie Connection) 문제**입니다(①). 잠금을 쥐고 있던 애플리케이션 컨테이너가 메모리 부족(OOM Kill)이나 호스트 장애로 강제 종료되거나 네트워크가 갑작스럽게 단절되면, 코드에 작성해 둔 `try-finally` 블록의 `RELEASE_LOCK`은 실행조차 되지 못합니다. 특히 정상적인 TCP 연결 종료(FIN) 패킷마저 DB에 전달되지 못한 채 연결이 끊기면, MySQL 입장에서는 이미 사라진 서버의 세션이 아직 살아 있는 것처럼 남게 됩니다([MySQL Named Lock의 세션 한계](https://velog.io/@hds650588/Named-Lock-%EB%8C%80%EC%8B%A0-ShedLock-%EC%82%AC%EC%9A%A9%ED%95%98%EC%9E%90)). 운영체제의 TCP keepalive 타임아웃이 이 죽은 세션을 거두어 가기 전까지 네임드 락은 계속 잠긴 채로 고착되고, 대신 작업을 수행해야 할 다른 정상 인스턴스의 스케줄러까지 `0`을 반환받아 실행이 막히게 됩니다.
 
-두 번째는 반대 방향에서 발생하는 **조용한 잠금 해제 문제**입니다(②). 이번에는 1번 서버 프로세스 자체는 정상적으로 살아 외부 도서 API를 호출하고 있는데, 작업이 길어지는 동안 방화벽·프록시 타임아웃이나 MySQL의 유휴 연결 제한(`wait_timeout`), 혹은 DB 페일오버로 인해 해당 커넥션만 먼저 끊어졌다고 가정해 보겠습니다. MySQL은 세션이 닫혔으므로 네임드 락을 자동으로 해제합니다. 하지만 1번 서버의 배치 스레드는 잠금이 풀린 사실을 알지 못한 채 외부 API 호출을 계속 이어 가고, 그사이 잠금이 비어 있는 것을 확인한 2번 서버까지 새로 배치를 시작하면서 중복 실행이 발생합니다.
+<NamedLockFaultMotion mode="zombie" client:visible />
 
-결국 한쪽에서는 서버가 죽었는데도 잠금이 풀리지 않아 다음 실행을 막고, 다른 한쪽에서는 서버가 살아 있는데도 잠금이 조용히 풀려 중복 실행을 유발합니다. 두 현상의 원인은 같았습니다. **잠금의 수명을 언제든 끊어지거나 비정상 상태로 남을 수 있는 '네트워크 세션'에 맡겨 두었기 때문**입니다.
+두 번째는 반대 방향에서 발생하는 **세션 단절에 의한 암시적 잠금 해제(Implicit Lock Release) 문제**입니다(②). MySQL 공식 문서에서는 `GET_LOCK`으로 얻은 잠금이 `RELEASE_LOCK` 호출뿐 아니라 세션이 종료될 때도 암시적으로 해제(Implicitly Released)된다고 명시하고 있습니다. 만약 1번 서버 프로세스는 정상적으로 살아 외부 도서 API를 호출하고 있는데, 잠금만 쥔 채 쿼리가 흐르지 않던 커넥션이 방화벽·프록시 타임아웃이나 MySQL의 유휴 연결 제한(`wait_timeout`), 혹은 DB 페일오버로 인해 먼저 끊어지면 어떻게 될까요? MySQL은 세션이 닫혔으므로 잠금을 즉시 해제하지만, 외부 HTTP 통신 중이던 1번 서버의 배치 스레드는 잠금 소유권을 잃었다는 사실을 알지 못한 채 작업을 계속 이어 갑니다. 그사이 잠금이 비어 있는 것을 확인한 2번 서버까지 새로 잠금을 획득해 진입하면서 두 서버가 동시에 같은 배치를 실행하게 됩니다.
 
-아래 시뮬레이터에서 두 잠금 방식을 전환하며 03:00 배치 시작 후 서버 강제 종료와 유휴 연결 단절을 직접 일으켜 볼 수 있습니다.
+<NamedLockFaultMotion mode="implicitRelease" client:visible />
 
-<BatchLockSimulator client:visible />
+결국 한쪽에서는 서버가 죽었는데도 잠금이 풀리지 않아 다음 실행을 막고, 다른 한쪽에서는 서버가 살아 있는데도 잠금이 암시적으로 풀려 중복 실행을 유발합니다. 두 현상의 원인은 같았습니다. **잠금의 수명을 언제든 끊어지거나 비정상 상태로 남을 수 있는 네트워크 세션에 맡겨 두었기 때문**입니다.
 
 ## 커넥션 대신 테이블의 시간으로 잠그기
 
-세션으로부터 잠금을 분리하기 위해 도입한 도구가 오픈소스 스케줄러 잠금 라이브러리인 **ShedLock**입니다. [dkswnkk님의 ShedLock 동작 원리 정리 글](https://dkswnkk.tistory.com/731)과 [네임드 락 대체 적용기](https://velog.io/@hds650588/Named-Lock-%EB%8C%80%EC%8B%A0-ShedLock-%EC%82%AC%EC%9A%A9%ED%95%98%EC%9E%90)에서 공통으로 설명하듯, ShedLock은 DB 커넥션을 붙잡고 유지하는 대신 **외부 저장소에 '이 작업을 언제까지 잠가 둘 것인가'라는 만료 시각 정보를 기록해 잠금을 관리**합니다.
+세션으로부터 잠금을 분리하기 위해 도입한 도구가 오픈소스 스케줄러 잠금 라이브러리인 **ShedLock**입니다. ShedLock은 특정 DB 세션을 내내 붙잡고 있는 대신, 외부 저장소의 테이블에 **이 작업을 언제까지 잠가 둘 것인가라는 만료 시각(`lock_until`)을 기록해 시간 기반 임대(Lease) 방식으로 잠금을 관리**합니다.
 
-ShedLock을 MySQL과 연동하면 기존 네임드 락의 세션 의존 구조가 아래처럼 단순한 테이블 하나로 대체됩니다.
+ShedLock을 MySQL과 연동하면 기존 네임드 락의 수동 커넥션 유지 구조가 아래처럼 단순한 테이블 하나로 대체됩니다([ShedLock 테이블 구조와 동작 원리](https://dkswnkk.tistory.com/731)).
 
 ```sql
 CREATE TABLE shedlock (
@@ -149,19 +98,23 @@ CREATE TABLE shedlock (
 );
 ```
 
-[dkswnkk님의 글](https://dkswnkk.tistory.com/731)에 잘 정리되어 있듯 ShedLock의 내부 흐름은 **잠금 획득 → 잠금 유지(필요시 갱신) → 잠금 해제** 순서로 동작합니다. 여기서 눈여겨볼 특징은 스케줄러가 실행될 때마다 테이블에 새로운 행을 계속 쌓는(`INSERT`) 방식이 아니라는 점입니다. 최초 실행 시점에 작업 이름(`name`)으로 행이 한 번 생성된 뒤에는, **기존 잠금 레코드 단 한 줄의 `lock_until` 시각만 `UPDATE`하며 재사용**합니다. 덕분에 스케줄러가 수천 번 실행되더라도 잠금 테이블에 불필요한 데이터가 누적되지 않습니다.
+내부 동작은 **잠금 획득 → 잠금 유지 → 잠금 해제** 순서로 진행됩니다. 스케줄러가 실행될 때마다 테이블에 새로운 행을 계속 쌓는(`INSERT`) 방식이 아니라, 최초 실행 시점에 작업 이름(`name`)으로 행이 한 번 생성된 뒤에는 **단 한 줄의 레코드에서 `lock_until` 시각만 `UPDATE`하며 재사용**합니다. 덕분에 스케줄러가 수천 번 실행되더라도 잠금 테이블에 불필요한 이력 데이터가 누적되지 않습니다.
 
-잠금을 선점하는 과정 역시 대기 없이 단 한 번의 조건부 `UPDATE`(`WHERE name = ? AND lock_until <= 현재시각`)로 끝납니다. 먼저 쿼리를 성공시켜 `lock_until`을 미래 시각으로 갱신한 인스턴스 한 대만 배치를 실행하고, 반영된 행 수가 `0`인 나머지 인스턴스들은 기다리지 않고 즉시 해당 주기를 건너뜁니다.
+잠금을 선점하는 과정 역시 블로킹 대기 없이 단 한 번의 조건부 `UPDATE`(`WHERE name = ? AND lock_until <= 현재시각`)로 끝납니다. 먼저 쿼리를 성공시켜 `lock_until`을 미래 시각으로 갱신한 인스턴스 한 대만 배치를 실행하고, 반영된 행 수가 `0`인 나머지 인스턴스들은 기다리지 않고 즉시 해당 주기를 건너뜁니다.
+
+아래 시뮬레이터에서 ShedLock이 배치 시작 후 서버 강제 종료와 유휴 연결 단절 상황을 어떻게 처리하는지 직접 확인해 볼 수 있습니다.
+
+<BatchLockSimulator client:visible />
 
 | 비교 기준 | MySQL Named Lock (`GET_LOCK`) | ShedLock (MySQL 시간 기반) |
 | --- | --- | --- |
 | **잠금의 소유 주체** | 데이터베이스 세션(커넥션) | `shedlock` 테이블의 만료 시각(`lock_until`) |
 | **배치 중 커넥션 점유** | 작업이 끝날 때까지 커넥션 1개 내내 독점 | 획득·해제 쿼리 시점에만 짧게 쓰고 풀에 즉시 반납 |
 | **서버 비정상 다운** | 좀비 커넥션 잔류 시 다른 스케줄러까지 대기·실패 | `lockAtMostFor` 시간이 지나면 만료되어 자동 해제 |
-| **일시적 연결 순단** | 세션 종료로 잠금이 조용히 풀려 중복 실행 위험 | 만료 시각 전까지 테이블에 잠금 상태가 그대로 유지 |
+| **유휴 세션 단절** | 세션 종료 시 암시적 해제로 중복 실행 위험 | 만료 시각 전까지 테이블에 잠금 상태가 그대로 유지 |
 | **비즈니스 코드 분리** | 물리 커넥션 유지·`try-finally` 해제 코드 침투 | `@SchedulerLock` 어노테이션으로 도메인과 분리 |
 
-앞서 네임드 락에서 문제가 되었던 장애 시나리오들도 시간 기반 설정과 DB 기준 시각 옵션으로 깔끔하게 해결할 수 있었습니다.
+앞서 네임드 락에서 문제가 되었던 두 가지 장애 시나리오도 시간 경계 설정과 DB 기준 시각 옵션으로 정리할 수 있었습니다.
 
 <figure class="bv-figure">
   <div class="bv-header">
@@ -209,9 +162,9 @@ CREATE TABLE shedlock (
   </svg>
 </figure>
 
-바뀐 구조에서는 잠금을 획득하고 해제하는 시점에만 짧은 트랜잭션을 열었다가 커넥션을 곧바로 풀에 반납합니다(①). 덕분에 배치가 외부 도서 API와 통신하는 동안 HikariCP 커넥션 풀을 불필요하게 점유하지 않습니다.
+바뀐 구조에서는 잠금을 획득하고 해제하는 시점에만 짧은 트랜잭션을 열었다가 커넥션을 곧바로 풀에 반납합니다(①). 덕분에 배치가 외부 도서 API와 통신하는 동안 HikariCP 커넥션 풀을 불필요하게 점유하지 않으며, 중간에 유휴 연결이 끊겨 잠금이 암시적으로 풀리는 현상도 원천적으로 사라집니다.
 
-비정상 상황에 대한 복구 경계도 명확해집니다(②). 배치를 실행하던 서버가 중간에 비정상 종료되어 해제 쿼리를 보내지 못하더라도, `@SchedulerLock`의 **`lockAtMostFor`(최대 잠금 유지 시간)**에 지정한 시각이 지나면 잠금이 자동으로 만료됩니다. 좀비 커넥션 때문에 다음 주기의 스케줄까지 멈춰 서는 문제를 막을 수 있습니다(다만 정상 실행 도중 잠금이 먼저 만료되어 다른 서버가 진입하지 않도록, 이 값은 작업의 예상 최대 소요 시간보다 넉넉하게 설정해야 합니다). 반대로 작업이 예상보다 일찍 끝났을 때 인스턴스 간 시계 오차로 다른 서버가 뒤늦게 중복 실행하는 문제는 **`lockAtLeastFor`(최소 잠금 유지 시간)**가 방어해 줍니다. 여기에 `JdbcTemplateLockProvider`의 `usingDbTime()` 옵션을 활성화하면 각 애플리케이션 서버의 로컬 시간이 아니라 **MySQL 서버의 현재 시각을 단일 기준**으로 사용하므로 서버 간 시간 오차 문제도 예방할 수 있습니다.
+비정상 종료에 대한 복구 경계도 명확해집니다(②). 배치를 실행하던 서버가 중간에 강제 종료되어 해제 쿼리를 보내지 못하더라도, `@SchedulerLock`의 **`lockAtMostFor`(최대 잠금 유지 시간)**에 지정한 시각이 지나면 잠금이 자동으로 만료되어 다음 주기 스케줄이 정상 동작합니다(다만 정상 실행 도중 잠금이 먼저 만료되어 다른 서버가 진입하지 않도록, 이 값은 작업의 예상 최대 소요 시간보다 넉넉하게 설정해야 합니다). 반대로 작업이 아주 짧게 끝났을 때 인스턴스 간 미세한 시계 차이로 다른 서버가 뒤늦게 중복 실행하는 문제는 **`lockAtLeastFor`(최소 잠금 유지 시간)**가 막아 줍니다. 여기에 `JdbcTemplateLockProvider`의 `usingDbTime()` 옵션을 활성화하면 각 애플리케이션 서버의 로컬 시간이 아니라 **MySQL 서버의 현재 시각을 단일 기준**으로 사용하므로 서버 간 시간 오차 문제도 함께 예방할 수 있습니다.
 
 ```java
 @Configuration(proxyBeanMethods = false)
@@ -243,9 +196,9 @@ public void importNewBooks() {
 }
 ```
 
-코드를 전환하고 나니 구조적인 이점도 함께 얻을 수 있었습니다. [Velog의 전환 사례](https://velog.io/@hds650588/Named-Lock-%EB%8C%80%EC%8B%A0-ShedLock-%EC%82%AC%EC%9A%A9%ED%95%98%EC%9E%90)에서도 짚고 있듯, 비즈니스 서비스(`NewBookImportService`) 주변에 섞여 있던 물리 커넥션 제어와 `try-finally` 잠금 해제 코드가 사라지고 스케줄러 진입점의 `@SchedulerLock` 어노테이션 하나로 관심사가 깔끔하게 분리되었습니다. 또한 잠금 저장소를 다루는 방식이 `LockProvider` 인터페이스로 추상화되어 있어, 추후 잠금 저장소를 MySQL에서 Redis나 다른 저장소로 변경하더라도 도메인 로직은 수정할 필요가 없습니다.
+코드를 전환하면서 비즈니스 로직과의 결합도 함께 정리되었습니다. 서비스 코드(`NewBookImportService`) 주변에 섞여 있던 수동 커넥션 제어와 `try-finally` 잠금 해제 코드가 사라지고, 스케줄러 진입점의 `@SchedulerLock` 어노테이션 하나로 잠금 관심사가 분리되었습니다. 또한 잠금 저장소를 다루는 방식이 `LockProvider` 인터페이스로 추상화되어 있어, 추후 잠금 저장소를 MySQL에서 Redis나 다른 저장소로 바꾸더라도 도메인 로직은 수정할 필요가 없습니다.
 
-물론 ShedLock을 사용할 때도 명확히 구분해야 할 한계는 있습니다. ShedLock은 **'여러 스케줄러 중 하나만 실행하고 나머지는 건너뛰게 만드는 도구'**이지, 대기열을 만들어 모든 요청을 순서대로 처리해 주는 일반 분산 락이 아닙니다. 이미 다른 서버가 잠금을 선점한 상태라면 뒤따라온 호출은 기다리지 않고 즉시 종료되므로, 선착순 주문이나 재고 차감처럼 동시에 들어온 사용자 요청을 빠짐없이 처리해야 하는 온라인 API에 적용하면 요청이 유실됩니다. 또한 외부 API 지연으로 실제 배치가 `lockAtMostFor`보다 길어지면 만료 시점 이후 다른 서버가 진입할 수 있으므로, 외부 HTTP 타임아웃 설정과 도서 ISBN 고유 제약 같은 DB 계층의 방어선도 반드시 함께 유지해야 합니다.
+물론 ShedLock을 사용할 때도 명확히 구분해야 할 한계는 있습니다. ShedLock은 **여러 스케줄러 중 하나만 실행하고 나머지는 건너뛰게 만드는 도구**이지, 대기열을 만들어 모든 요청을 순서대로 처리해 주는 일반 분산 락이 아닙니다. 이미 다른 서버가 잠금을 선점한 상태라면 뒤따라온 호출은 기다리지 않고 즉시 종료되므로, 선착순 주문이나 재고 차감처럼 동시에 들어온 사용자 요청을 빠짐없이 처리해야 하는 온라인 API에 적용하면 요청이 유실됩니다. 또한 외부 API 지연으로 실제 배치가 `lockAtMostFor`보다 길어지면 만료 시점 이후 다른 서버가 진입할 수 있으므로, 외부 HTTP 타임아웃 설정과 도서 ISBN 고유 제약 같은 DB 계층의 방어선도 반드시 함께 유지해야 합니다.
 
 ## 마치며
 
