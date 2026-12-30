@@ -68,13 +68,13 @@ export default function NotificationPubSubSimulator() {
 	const missed = dbCount - clientFeed.length;
 
 	return (
-		<div className="bv-sim" role="region" aria-label="다중 인스턴스 SSE 및 Redis Pub/Sub 복구 시뮬레이터">
+		<div className="bv-sim" role="region" aria-label="멀티 인스턴스 SSE 및 Redis Pub/Sub 복구 시뮬레이터">
 			<div className="bv-sim__top">
 				<div>
 					<div className="bv-sim__eyebrow">
 						<span className="bv-sim__dot" /> Interactive Lab
 					</div>
-					<p className="bv-sim__title">다중 인스턴스 SSE 전달 및 브로커 단절 복구 실험</p>
+					<p className="bv-sim__title">멀티 인스턴스 SSE 전달 및 브로커 단절 복구 실험</p>
 					<p className="bv-sim__subtitle">
 						2번 인스턴스에서 알림을 커밋하거나 롤백해 보고, Redis를 끊었다가 다시 연결해 밀린 알림이 어떻게 맞춰지는지 확인해 보세요.
 					</p>
