@@ -42,7 +42,7 @@ const MOTION_DATA: Record<
 				badgeTone: "neutral",
 				badgeText: "HikariCP 커넥션 1개 고정 점유",
 				s1Pill: "배치 실행 중",
-				s1Tone: "good",
+				s1Tone: "neutral",
 				s1Title: "외부 도서 API 순차 호출",
 				s1Desc: "잠금을 유지하기 위해 DB 커넥션 1개를 풀에 반납하지 못하고 내내 독점합니다.",
 				linkLabel: "물리 세션 묶임",
@@ -111,7 +111,7 @@ const MOTION_DATA: Record<
 				badgeTone: "neutral",
 				badgeText: "세션 A 잠금 보유",
 				s1Pill: "실행 중",
-				s1Tone: "good",
+				s1Tone: "neutral",
 				s1Title: "세션 A 커넥션 고정 점유",
 				s1Desc: "try-finally로 RELEASE_LOCK을 준비해 둔 상태입니다.",
 				linkLabel: "TCP 연결 유지",
@@ -180,7 +180,7 @@ const MOTION_DATA: Record<
 				badgeTone: "neutral",
 				badgeText: "DB 쿼리 없는 유휴 세션",
 				s1Pill: "외부 API 호출 중",
-				s1Tone: "good",
+				s1Tone: "neutral",
 				s1Title: "배치 스레드는 HTTP 통신에 집중",
 				s1Desc: "잠금을 쥔 커넥션 자체에는 한동안 아무 SQL도 흐르지 않습니다.",
 				linkLabel: "유휴 TCP 세션",
@@ -312,7 +312,9 @@ export default function NamedLockFaultMotion({ mode }: { mode: FaultMode }) {
 										i === frameIdx
 											? f.badgeTone === "bad"
 												? "var(--bv-bad)"
-												: "var(--bv-good)"
+												: f.badgeTone === "good"
+													? "var(--bv-good)"
+													: "var(--bv-ink)"
 											: "var(--bv-border-strong)",
 									transition: "all 0.3s ease",
 								}}

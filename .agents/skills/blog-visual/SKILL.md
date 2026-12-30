@@ -19,10 +19,11 @@ description: Use when creating Grok News-style UI diagrams, architecture maps, G
    - 모든 배경·보더·텍스트·화살표·배너는 `var(--bv-*)`를 사용한다.
    - Light 모드: 웜 서피스 `#F5F3F1`, 그룹 `#FAF9F7`, 노드 `#FFFFFF`, 차트 블루 `#1A87FF`.
    - Dark 모드: 딥 서피스 `#181715`, 그룹 `#201E1D`, 노드 `#272524`, 차트 블루 `#3B9EFF`.
-3. **의미 색상 고정 (초록색 금지, Grok News 3축 팔레트)**:
-   - **기본 노드·외곽 그룹·일반 연결선(Allowed/중립 흐름)**: 바깥 그룹 카드(`AS-IS / TO-BE` 외곽 박스 포함)는 항상 무채색(`var(--bv-group)` 배경 + `var(--bv-border)` 보더)으로 두고, 내부 기본 노드는 `var(--bv-node)`, 일반 연결선은 회색 점선(`var(--bv-muted)`)을 써서 화면을 차분하게 유지한다. 카드 전체를 붉은 배경(`var(--bv-bad-tint)`)으로 덮거나 단색 빨간 알약 버튼을 헤더에 쓰지 않는다.
-   - **Good / Do / After / 핵심 강조**: 초록색을 쓰지 않고 **Grok Blue** (`var(--bv-good)` Light `#1A87FF` / Dark `#3B9EFF`, 텍스트 `var(--bv-good-ink)`, 틴트 `var(--bv-good-tint)` Light `#EDF4FF` / Dark `#15253A`, 보더 `var(--bv-good-border)`)로 핵심 노드 1~2곳과 작은 상태 배지·최종 결과만 강조한다.
-   - **Bad / Don't / Blocked**: 절제된 **Grok Red** (`var(--bv-bad)` Light `#D94440` / Dark `#FF827E`, 틴트 `var(--bv-bad-tint)` Light `#FDF3F3` / Dark `#442D2B`, 보더 `var(--bv-bad-border)` Light `#F2C6C5` / Dark `#593534`)를 병목·차단 노드와 작은 `AS-IS` 배지에만 제한적으로 사용한다.
+3. **의미 색상 고정 (무채색 기본 · 비교·장애 지점만 색상 강조, 초록색 금지)**:
+   - **전면 무채색 기본 원칙 (액터·정상 흐름·단일 동작 시퀀스)**: 모든 도식의 바깥 그룹 카드(`AS-IS / TO-BE` 외곽 박스 포함), 액터 헤더 박스, 일반 요청·응답 화살표, 정상 실행 구간은 항상 무채색(`var(--bv-group)`, `var(--bv-node)`, `var(--bv-border)`, `var(--bv-border-strong)`, `var(--bv-ink)`, `var(--bv-muted)`)으로 그린다. 특히 단일 방식의 동작 원리만 설명하는 시퀀스·구조 도식에서 특정 서버나 응답 화살표에 관성적으로 파란색(`var(--bv-good)`)을 칠하지 않는다. 카드 전체를 붉은 배경(`var(--bv-bad-tint)`)으로 덮거나 단색 빨간 알약 버튼을 헤더에 쓰지 않는다.
+   - **Good / Do / After (전후 비교·전환 해결 지점 한정)**: 초록색을 쓰지 않고 **Grok Blue** (`var(--bv-good)` Light `#1A87FF` / Dark `#3B9EFF`, 텍스트 `var(--bv-good-ink)`, 틴트 `var(--bv-good-tint)` Light `#EDF4FF` / Dark `#15253A`, 보더 `var(--bv-good-border)`)를 쓰되, `AS-IS vs TO-BE` 비교 도식이나 이전 방식의 한계를 해결한 핵심 전환 지점 1~2곳·최종 결과 수치에만 제한적으로 사용한다.
+   - **Bad / Don't / Blocked (병목·장애 지점 한정)**: 절제된 **Grok Red** (`var(--bv-bad)` Light `#D94440` / Dark `#FF827E`, 틴트 `var(--bv-bad-tint)` Light `#FDF3F3` / Dark `#442D2B`, 보더 `var(--bv-bad-border)` Light `#F2C6C5` / Dark `#593534`)를 실제 병목·차단·장애가 발생하는 구간과 작은 `AS-IS` 배지에만 제한적으로 사용한다.
+   - **인접 도식 간 중복 금지**: 바로 앞 시퀀스 다이어그램이나 마크다운 비교 표가 이미 설명한 3단 구성·동작 흐름을 같은 섹션 아래 정적 아키텍처 `<figure>`로 다시 반복하지 않는다. 도식마다 고유한 정보(동작 시퀀스 vs 장애 상태 전이 vs 시간 경계/수치 차트)를 하나씩만 맡긴다.
 4. **시각 문법 (Grok News + Buzzvil Tech 전달력 결합)**:
    - 둥근 중첩 카드(`rx="12"`~`"16"`), 얇은 `1px` 저대비 보더(`var(--bv-border)`).
    - 관계·제약 화살표는 점선(`stroke-dasharray="2 6" stroke-linecap="round"`)과 짧은 상태 라벨(`Allowed: A → B`, `Blocked: B → A`)을 함께 쓴다.

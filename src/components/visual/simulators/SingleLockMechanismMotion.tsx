@@ -31,9 +31,9 @@ const SPECS: Record<LockKind, DiagramSpec> = {
 		pillTitle: "MySQL 네임드 락 · Named Lock (GET_LOCK)",
 		centerHeader: "MySQL 서버 · 이름 잠금",
 		centerSub: "'new_book_import' (세션 귀속)",
-		bottomBannerTone: "good",
+		bottomBannerTone: "neutral",
 		bottomBannerText:
-			"✓ 기존 MySQL만으로 동작하며 도서별 짧은 COMMIT이 가능해 1차 채택 (단, 배치가 끝날 때까지 잠금 세션 1개를 유지)",
+			"기존 MySQL만으로 동작하며 도서별 짧은 COMMIT이 가능해 1차 채택 (단, 배치가 끝날 때까지 잠금 세션 1개를 유지)",
 	},
 	shedlock: {
 		pillTitle: "ShedLock · 시간 기반 테이블 잠금 (Lease)",
@@ -126,14 +126,14 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							width="184"
 							height="46"
 							rx="10"
-							fill="var(--bv-good-tint)"
-							stroke="var(--bv-good-border)"
+							fill="var(--bv-node)"
+							stroke="var(--bv-border-strong)"
 							strokeWidth="1.4"
 						/>
 						<text x="120" y="28" textAnchor="middle" fill="var(--bv-ink)" fontSize="12" fontWeight="700">
 							1번 인스턴스 (배치 실행)
 						</text>
-						<text x="120" y="44" textAnchor="middle" fill="var(--bv-good-ink)" fontSize="10.5" fontWeight="600">
+						<text x="120" y="44" textAnchor="middle" fill="var(--bv-muted)" fontSize="10.5" fontWeight="600">
 							Transaction A
 						</text>
 
@@ -175,6 +175,7 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 						<line x1="360" y1="54" x2="360" y2="336" stroke="var(--bv-border-strong)" strokeWidth="1.6" strokeDasharray="5 5" />
 						<line x1="600" y1="54" x2="600" y2="336" stroke="var(--bv-border-strong)" strokeWidth="1.6" strokeDasharray="5 5" />
 
+						{/* Problem highlight: transaction stays open for entire batch */}
 						<rect
 							x="113"
 							y="82"
@@ -208,7 +209,7 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							strokeDasharray="4 3"
 							markerEnd="url(#arr-pess-muted)"
 						/>
-						<text x="239" y="106" textAnchor="middle" fill="var(--bv-good-ink)" fontSize="10.5" fontWeight="700">
+						<text x="239" y="106" textAnchor="middle" fill="var(--bv-muted)" fontSize="10.5" fontWeight="700">
 							행 배타 잠금 획득 (TX 열림)
 						</text>
 
@@ -217,9 +218,9 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							y1="142"
 							x2="370"
 							y2="142"
-							stroke="var(--bv-bad)"
+							stroke="var(--bv-ink)"
 							strokeWidth="1.8"
-							markerEnd="url(#arr-pess-bad)"
+							markerEnd="url(#arr-pess-ink)"
 						/>
 						<text x="482" y="135" textAnchor="middle" fill="var(--bv-ink)" fontSize="11" fontWeight="700">
 							2. SELECT ... FOR UPDATE
@@ -300,17 +301,6 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 					>
 						<defs>
 							<marker
-								id="arr-red-good"
-								viewBox="0 0 10 10"
-								refX="8"
-								refY="5"
-								markerWidth="6"
-								markerHeight="6"
-								orient="auto-start-reverse"
-							>
-								<path d="M 0 1 L 10 5 L 0 9 z" fill="var(--bv-good)" />
-							</marker>
-							<marker
 								id="arr-red-ink"
 								viewBox="0 0 10 10"
 								refX="8"
@@ -340,14 +330,14 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							width="164"
 							height="46"
 							rx="10"
-							fill="var(--bv-good-tint)"
-							stroke="var(--bv-good-border)"
+							fill="var(--bv-node)"
+							stroke="var(--bv-border-strong)"
 							strokeWidth="1.4"
 						/>
 						<text x="102" y="28" textAnchor="middle" fill="var(--bv-ink)" fontSize="12" fontWeight="700">
 							1번 인스턴스
 						</text>
-						<text x="102" y="44" textAnchor="middle" fill="var(--bv-good-ink)" fontSize="10.5" fontWeight="600">
+						<text x="102" y="44" textAnchor="middle" fill="var(--bv-muted)" fontSize="10.5" fontWeight="600">
 							배치 스케줄러
 						</text>
 
@@ -358,13 +348,13 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							height="46"
 							rx="10"
 							fill="var(--bv-node)"
-							stroke="var(--bv-good-border)"
+							stroke="var(--bv-border-strong)"
 							strokeWidth="1.4"
 						/>
 						<text x="292" y="28" textAnchor="middle" fill="var(--bv-ink)" fontSize="12" fontWeight="700">
 							별도 Redis 노드
 						</text>
-						<text x="292" y="44" textAnchor="middle" fill="var(--bv-good-ink)" fontSize="10.5" fontWeight="600">
+						<text x="292" y="44" textAnchor="middle" fill="var(--bv-muted)" fontSize="10.5" fontWeight="600">
 							추가 인프라 · TTL 키
 						</text>
 
@@ -412,9 +402,9 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							y1="86"
 							x2="282"
 							y2="86"
-							stroke="var(--bv-good)"
+							stroke="var(--bv-ink)"
 							strokeWidth="1.8"
-							markerEnd="url(#arr-red-good)"
+							markerEnd="url(#arr-red-ink)"
 						/>
 						<text x="195" y="79" textAnchor="middle" fill="var(--bv-ink)" fontSize="11" fontWeight="700">
 							1. SET lock_key NX PX
@@ -429,7 +419,7 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							strokeDasharray="4 3"
 							markerEnd="url(#arr-red-muted)"
 						/>
-						<text x="195" y="104" textAnchor="middle" fill="var(--bv-good-ink)" fontSize="10.5" fontWeight="700">
+						<text x="195" y="104" textAnchor="middle" fill="var(--bv-muted)" fontSize="10.5" fontWeight="700">
 							OK (인메모리 선점 · DB 점유 0)
 						</text>
 
@@ -467,11 +457,11 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							width="164"
 							height="68"
 							rx="9"
-							fill="var(--bv-good-tint)"
-							stroke="var(--bv-good-border)"
+							fill="var(--bv-group)"
+							stroke="var(--bv-border-strong)"
 							strokeWidth="1.5"
 						/>
-						<text x="102" y="210" textAnchor="middle" fill="var(--bv-good-ink)" fontSize="11" fontWeight="700">
+						<text x="102" y="210" textAnchor="middle" fill="var(--bv-ink)" fontSize="11" fontWeight="700">
 							3. 외부 API 순차 호출
 						</text>
 						<text x="102" y="228" textAnchor="middle" fill="var(--bv-ink)" fontSize="10">
@@ -486,11 +476,11 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							y1="222"
 							x2="450"
 							y2="222"
-							stroke="var(--bv-good)"
+							stroke="var(--bv-ink)"
 							strokeWidth="1.8"
-							markerEnd="url(#arr-red-good)"
+							markerEnd="url(#arr-red-ink)"
 						/>
-						<text x="376" y="214" textAnchor="middle" fill="var(--bv-good-ink)" fontSize="10.5" fontWeight="700">
+						<text x="376" y="214" textAnchor="middle" fill="var(--bv-muted)" fontSize="10.5" fontWeight="700">
 							도서별 짧은 INSERT · 즉시 COMMIT
 						</text>
 
@@ -533,17 +523,6 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 					>
 						<defs>
 							<marker
-								id="arr-nam-good"
-								viewBox="0 0 10 10"
-								refX="8"
-								refY="5"
-								markerWidth="6"
-								markerHeight="6"
-								orient="auto-start-reverse"
-							>
-								<path d="M 0 1 L 10 5 L 0 9 z" fill="var(--bv-good)" />
-							</marker>
-							<marker
 								id="arr-nam-ink"
 								viewBox="0 0 10 10"
 								refX="8"
@@ -573,14 +552,14 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							width="192"
 							height="46"
 							rx="10"
-							fill="var(--bv-good-tint)"
-							stroke="var(--bv-good-border)"
+							fill="var(--bv-node)"
+							stroke="var(--bv-border-strong)"
 							strokeWidth="1.4"
 						/>
 						<text x="124" y="28" textAnchor="middle" fill="var(--bv-ink)" fontSize="12" fontWeight="700">
 							1번 인스턴스 (배치 실행)
 						</text>
-						<text x="124" y="44" textAnchor="middle" fill="var(--bv-good-ink)" fontSize="10.5" fontWeight="600">
+						<text x="124" y="44" textAnchor="middle" fill="var(--bv-muted)" fontSize="10.5" fontWeight="600">
 							잠금 커넥션 A + 저장용 TX 분리
 						</text>
 
@@ -591,13 +570,13 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							height="46"
 							rx="10"
 							fill="var(--bv-node)"
-							stroke="var(--bv-good-border)"
+							stroke="var(--bv-border-strong)"
 							strokeWidth="1.4"
 						/>
 						<text x="360" y="28" textAnchor="middle" fill="var(--bv-ink)" fontSize="12" fontWeight="700">
 							{spec.centerHeader}
 						</text>
-						<text x="360" y="44" textAnchor="middle" fill="var(--bv-good-ink)" fontSize="10.5" fontWeight="600">
+						<text x="360" y="44" textAnchor="middle" fill="var(--bv-muted)" fontSize="10.5" fontWeight="600">
 							{spec.centerSub}
 						</text>
 
@@ -628,8 +607,8 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							width="14"
 							height="232"
 							rx="4"
-							fill="var(--bv-good-tint)"
-							stroke="var(--bv-good)"
+							fill="var(--bv-group)"
+							stroke="var(--bv-border-strong)"
 							strokeWidth="1.5"
 						/>
 
@@ -638,9 +617,9 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							y1="86"
 							x2="350"
 							y2="86"
-							stroke="var(--bv-good)"
+							stroke="var(--bv-ink)"
 							strokeWidth="1.8"
-							markerEnd="url(#arr-nam-good)"
+							markerEnd="url(#arr-nam-ink)"
 						/>
 						<text x="241" y="79" textAnchor="middle" fill="var(--bv-ink)" fontSize="11" fontWeight="700">
 							1. GET_LOCK('new_book_import', 0)
@@ -655,8 +634,8 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							strokeDasharray="4 3"
 							markerEnd="url(#arr-nam-muted)"
 						/>
-						<text x="241" y="104" textAnchor="middle" fill="var(--bv-good-ink)" fontSize="10.5" fontWeight="700">
-							✓ 1 반환 (세션 A가 이름 잠금 획득)
+						<text x="241" y="104" textAnchor="middle" fill="var(--bv-muted)" fontSize="10.5" fontWeight="700">
+							1 반환 (세션 A가 이름 잠금 획득)
 						</text>
 
 						<line
@@ -691,11 +670,11 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							width="208"
 							height="76"
 							rx="10"
-							fill="var(--bv-good-tint)"
-							stroke="var(--bv-good)"
+							fill="var(--bv-group)"
+							stroke="var(--bv-border-strong)"
 							strokeWidth="1.6"
 						/>
-						<text x="124" y="210" textAnchor="middle" fill="var(--bv-good-ink)" fontSize="11.5" fontWeight="700">
+						<text x="124" y="210" textAnchor="middle" fill="var(--bv-ink)" fontSize="11.5" fontWeight="700">
 							🔒 세션 A 잠금 유지 (TX 독립)
 						</text>
 						<text x="124" y="229" textAnchor="middle" fill="var(--bv-ink)" fontSize="10.5" fontWeight="600">
@@ -710,11 +689,11 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							y1="226"
 							x2="350"
 							y2="226"
-							stroke="var(--bv-good)"
+							stroke="var(--bv-ink)"
 							strokeWidth="1.8"
-							markerEnd="url(#arr-nam-good)"
+							markerEnd="url(#arr-nam-ink)"
 						/>
-						<text x="290" y="217" textAnchor="middle" fill="var(--bv-good-ink)" fontSize="10" fontWeight="700">
+						<text x="290" y="217" textAnchor="middle" fill="var(--bv-muted)" fontSize="10" fontWeight="700">
 							별도 TX 건별 COMMIT
 						</text>
 
@@ -723,9 +702,9 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							y1="298"
 							x2="350"
 							y2="298"
-							stroke="var(--bv-good)"
+							stroke="var(--bv-ink)"
 							strokeWidth="1.8"
-							markerEnd="url(#arr-nam-good)"
+							markerEnd="url(#arr-nam-ink)"
 						/>
 						<text x="241" y="290" textAnchor="middle" fill="var(--bv-ink)" fontSize="11" fontWeight="700">
 							4. 동일 세션 A에서 RELEASE_LOCK(...)
@@ -740,8 +719,8 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							strokeDasharray="4 3"
 							markerEnd="url(#arr-nam-muted)"
 						/>
-						<text x="241" y="316" textAnchor="middle" fill="var(--bv-good-ink)" fontSize="10.5" fontWeight="700">
-							✓ 1 반환 (정상 해제 후 커넥션 반납)
+						<text x="241" y="316" textAnchor="middle" fill="var(--bv-muted)" fontSize="10.5" fontWeight="700">
+							1 반환 (정상 해제 후 커넥션 반납)
 						</text>
 					</svg>
 				)}
@@ -753,17 +732,6 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 						aria-hidden="true"
 					>
 						<defs>
-							<marker
-								id="arr-shed-good"
-								viewBox="0 0 10 10"
-								refX="8"
-								refY="5"
-								markerWidth="6"
-								markerHeight="6"
-								orient="auto-start-reverse"
-							>
-								<path d="M 0 1 L 10 5 L 0 9 z" fill="var(--bv-good)" />
-							</marker>
 							<marker
 								id="arr-shed-ink"
 								viewBox="0 0 10 10"
@@ -794,14 +762,14 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							width="192"
 							height="46"
 							rx="10"
-							fill="var(--bv-good-tint)"
-							stroke="var(--bv-good-border)"
+							fill="var(--bv-node)"
+							stroke="var(--bv-border-strong)"
 							strokeWidth="1.4"
 						/>
 						<text x="120" y="28" textAnchor="middle" fill="var(--bv-ink)" fontSize="12" fontWeight="700">
 							1번 인스턴스 (배치 실행)
 						</text>
-						<text x="120" y="44" textAnchor="middle" fill="var(--bv-good-ink)" fontSize="10.5" fontWeight="600">
+						<text x="120" y="44" textAnchor="middle" fill="var(--bv-muted)" fontSize="10.5" fontWeight="600">
 							@SchedulerLock
 						</text>
 
@@ -812,13 +780,13 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							height="46"
 							rx="10"
 							fill="var(--bv-node)"
-							stroke="var(--bv-good-border)"
+							stroke="var(--bv-border-strong)"
 							strokeWidth="1.4"
 						/>
 						<text x="360" y="28" textAnchor="middle" fill="var(--bv-ink)" fontSize="12" fontWeight="700">
 							{spec.centerHeader}
 						</text>
-						<text x="360" y="44" textAnchor="middle" fill="var(--bv-good-ink)" fontSize="10.5" fontWeight="600">
+						<text x="360" y="44" textAnchor="middle" fill="var(--bv-muted)" fontSize="10.5" fontWeight="600">
 							{spec.centerSub}
 						</text>
 
@@ -860,9 +828,9 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							y1="86"
 							x2="350"
 							y2="86"
-							stroke="var(--bv-good)"
+							stroke="var(--bv-ink)"
 							strokeWidth="1.8"
-							markerEnd="url(#arr-shed-good)"
+							markerEnd="url(#arr-shed-ink)"
 						/>
 						<text x="240" y="79" textAnchor="middle" fill="var(--bv-ink)" fontSize="11" fontWeight="700">
 							1. 조건부 UPDATE (lock_until &lt;= 현재)
@@ -877,8 +845,8 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							strokeDasharray="4 3"
 							markerEnd="url(#arr-shed-muted)"
 						/>
-						<text x="240" y="104" textAnchor="middle" fill="var(--bv-good-ink)" fontSize="10.5" fontWeight="700">
-							✓ 1행 갱신 성공 · 커넥션 즉시 반납
+						<text x="240" y="104" textAnchor="middle" fill="var(--bv-muted)" fontSize="10.5" fontWeight="700">
+							1행 갱신 성공 · 커넥션 즉시 반납
 						</text>
 
 						<line
@@ -907,7 +875,7 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							0행 반영 (대기 없이 즉시 스킵)
 						</text>
 
-						{/* Middle execution: 0 lock connection held */}
+						{/* Comparison highlight vs Named Lock: 0 lock connection held + table lease */}
 						<rect
 							x="20"
 							y="186"
@@ -934,7 +902,7 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							width="192"
 							height="74"
 							rx="10"
-							fill="var(--bv-node)"
+							fill="var(--bv-good-tint)"
 							stroke="var(--bv-good-border)"
 							strokeWidth="1.4"
 						/>
@@ -965,9 +933,9 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							y1="296"
 							x2="350"
 							y2="296"
-							stroke="var(--bv-good)"
+							stroke="var(--bv-ink)"
 							strokeWidth="1.8"
-							markerEnd="url(#arr-shed-good)"
+							markerEnd="url(#arr-shed-ink)"
 						/>
 						<text x="240" y="288" textAnchor="middle" fill="var(--bv-ink)" fontSize="11" fontWeight="700">
 							4. 짧은 UPDATE로 lock_until을 현재로 갱신
@@ -982,8 +950,8 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							strokeDasharray="4 3"
 							markerEnd="url(#arr-shed-muted)"
 						/>
-						<text x="240" y="314" textAnchor="middle" fill="var(--bv-good-ink)" fontSize="10.5" fontWeight="700">
-							✓ 잠금 해제 후 커넥션 반납 (lockAtLeastFor 보장)
+						<text x="240" y="314" textAnchor="middle" fill="var(--bv-muted)" fontSize="10.5" fontWeight="700">
+							잠금 해제 후 커넥션 반납 (lockAtLeastFor 보장)
 						</text>
 					</svg>
 				)}
