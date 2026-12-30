@@ -19,18 +19,18 @@ import CartConcurrencySimulator from "../../../../components/visual/simulators/C
 
 안녕하세요. 최근 진행하고 있는 프로젝트에서 온라인 서점의 장바구니와 주문 후처리 기능을 개발하고 있습니다. 장바구니는 결제가 바로 일어나지 않더라도 사용자가 가장 자주 상품을 담고 수량을 바꾸는 공간이기 때문에, 작은 수량 오차만 발생해도 주문 시스템 전체에 대한 신뢰가 흔들리기 쉬운 도메인입니다.
 
-처음에는 장바구니 테이블(`carts`)에 낙관적 락(`@Version`)을 걸어 두었으니 동시성 문제가 충분히 방어되고 있다고 생각했습니다. 하지만 결제 완료 비동기 후처리와 불안정한 모바일 네트워크 시나리오를 검증함에 따라 두 가지 정합성 문제가 발생하기 시작했습니다. 결제 직후 사용자가 다른 상품을 장바구니에 담으면 버전 충돌로 인해 이미 결제한 상품이 장바구니에서 지워지지 않고 남았고, 반대로 서버가 DB 커밋을 마친 직후 응답 연결만 끊어지면 재전송과 재클릭이 겹치며 한 번 누른 책이 세 권씩 중복으로 담겼습니다. 낙관적 락만으로는 막지 못했던 `장바구니 차감 누락과 중복 담기 문제`를 해결하고, 그 과정에서 마주친 MySQL 갭 락(Gap Lock) 병목까지 개선한 여정을 소개하려 합니다.
+처음에는 데이터를 읽을 때 잠금을 걸지 않고 수정 시점에 버전(`version`) 변경 여부만 검사해 충돌을 감지하는 낙관적 락(`@Version`)을 장바구니 테이블(`carts`)에 걸어 두었으니 동시성 문제가 충분히 방어되고 있다고 생각했습니다. 하지만 결제 완료 비동기 후처리와 불안정한 네트워크 시나리오를 검증함에 따라 두 가지 정합성 문제가 발생하기 시작했습니다. 결제 직후 사용자가 다른 상품을 장바구니에 담으면 버전 충돌로 인해 이미 결제한 상품이 장바구니에서 지워지지 않고 남았고, 반대로 DB 커밋 직후 응답 연결만 끊어지면 재전송과 재클릭이 겹치며 한 번 누른 책이 세 권씩 중복으로 담겼습니다. 낙관적 락만으로는 막지 못했던 `장바구니 차감 누락과 중복 담기 문제`를 해결하고, 그 과정에서 마주친 MySQL 갭 락(Gap Lock) 대기까지 개선한 여정을 소개하려 합니다.
 
 동시 수정을 감지하기 위해 넣어 둔 버전 검사가 왜 한쪽에서는 정상적인 결제 후처리를 실패하게 만들고, 다른 한쪽에서는 중복 담기를 막지 못했을까요?
 
 이 글을 통해서
 
-1. 낙관적 락이 놓치는 두 가지 경계(비동기 후처리 충돌, 커밋 후 응답 유실 재전송)와 재시도·단일 트랜잭션 `Idempotency-Key` 설계
-2. 만료된 멱등 키를 정리하는 `DELETE` 쿼리 한 줄이 지울 행이 0건인데도 다른 회원의 장바구니 담기를 멈춰 세웠던 원인과 해결 과정
+1. 낙관적 락만으로는 부족했던 두 경계(비동기 후처리 충돌, 커밋 후 응답 유실 재전송)와 재시도·단일 트랜잭션 `Idempotency-Key` 설계
+2. 만료된 멱등 키를 정리하는 범위 조건 `DELETE` 쿼리가 삭제할 행이 0건인데도 다른 회원의 장바구니 담기를 대기시켰던 원인과 해결 과정
 
 을 차례대로 살펴보겠습니다. 실무에서 `@Version` 기반 낙관적 락이나 API 멱등성 설계를 고민하고 계신 분들도 함께 읽어보시면 좋을 것 같습니다.
 
-## 버전 검사가 놓친 두 가지 구멍
+## 낙관적 락만으로는 부족한 상황
 
 장바구니의 모든 쓰기 경로(상품 담기, 수량 변경, 삭제)는 작업을 수행하기 전에 먼저 해당 장바구니 행의 `version`을 1 증가시키는 쿼리부터 실행합니다.
 
@@ -40,21 +40,21 @@ SET version = version + 1
 WHERE id = ? AND version = ? AND deleted_at IS NULL
 ```
 
-처음 읽었던 버전이 그사이 다른 요청에 의해 변경되었다면 갱신된 행이 0건이 되어 `OptimisticLockingFailureException`이 발생하고, 서버는 `409 CONCURRENT_CHANGE`를 반환합니다. 평범한 동시 수정 상황에서는 잘 동작하던 이 규칙을 실제 시나리오에 대입해 보니 서로 다른 방향의 빈틈 두 개가 드러났습니다.
+처음 읽었던 버전이 그사이 다른 요청에 의해 변경되었다면 갱신된 행이 0건이 되어 낙관적 락 예외가 발생하고, 서버는 `409 CONCURRENT_CHANGE`를 반환합니다. 평범한 동시 수정 상황에서는 잘 동작하던 이 규칙을 실제 운영 시나리오에 대입해 보니 서로 다른 방향의 한계가 드러났습니다.
 
-첫 번째 빈틈은 **버전 충돌 이후 재시도할 주체가 없는 경로**에서 발생했습니다. 결제가 승인되면 비동기 후처리 작업(`PostProcessPaymentUseCase`)이 방금 구매한 도서 A를 장바구니에서 삭제합니다. 그런데 결제가 끝난 직후 사용자가 장바구니에 다른 도서 B를 담으면 어떻게 될까요? 장바구니 전체가 하나의 버전을 공유하기 때문에, 도서 B 담기가 버전을 올리는 순간 비동기 후처리의 도서 A 삭제는 버전 충돌로 실패합니다. 실패한 후처리는 경고 로그만 남긴 채 종료되었고, 사용자는 이미 결제한 도서 A를 장바구니에서 다시 보게 되었습니다.
+첫 번째 한계는 **버전 충돌 이후 재시도할 주체가 없는 경로**에서 발생했습니다. 결제가 승인되면 비동기 후처리 작업(`PostProcessPaymentUseCase`)이 방금 구매한 도서 A를 장바구니에서 삭제합니다. 그런데 결제가 끝난 직후 사용자가 장바구니에 다른 도서 B를 담으면 어떻게 될까요? 장바구니 전체가 하나의 버전을 공유하기 때문에, 도서 B 담기가 버전을 올리는 순간 비동기 후처리의 도서 A 삭제는 버전 충돌로 실패합니다. 실패한 후처리는 경고 로그만 남긴 채 종료되었고, 사용자는 이미 결제한 도서 A를 장바구니에서 다시 보게 되었습니다.
 
-두 번째 빈틈은 **시간차를 두고 도착하는 재전송 요청**에서 나타났습니다. 장바구니 담기는 수량을 덮어쓰는 연산이 아니라 호출할 때마다 기존 수량에 요청 수량을 더하는(`+N`) 비멱등 연산(같은 요청을 여러 번 보내면 결과가 그때마다 달라지는 연산)입니다. 로컬에서 DB 커밋 직후 응답 소켓만 강제로 끊는 HTTP/1.1 프록시를 두고 재현해 보니, 화면에서는 버튼을 한 번만 눌렀는데도 네트워크 재시도가 겹치며 서버에 동일한 요청이 두세 번씩 도착했습니다.
+두 번째 한계는 **시간차를 두고 도착하는 재전송 요청**에서 나타났습니다. 장바구니 담기는 수량을 지정한 값으로 덮어쓰는 연산이 아니라 호출할 때마다 기존 수량에 요청 수량을 더하는(`+N`) 비멱등 연산(같은 요청을 여러 번 보내면 결과가 그때마다 달라지는 연산)입니다. 로컬에서 DB 커밋 직후 응답 소켓만 끊는 HTTP/1.1 프록시를 두고 재현해 보니, 화면에서는 버튼을 한 번만 눌렀는데도 브라우저 자동 재전송이 겹치며 서버에 동일한 요청이 두세 번씩 도착했습니다.
 
 > 낙관적 락은 동시에 겹친 쓰기만 감지할 뿐, 이미 커밋된 뒤 다시 도착한 요청이 같은 의도였는지는 구분하지 못합니다.
 
-앞선 요청이 이미 커밋을 마치고 버전을 2로 올려 두었다면, 0.1초 뒤에 도착한 재전송 요청은 아무 충돌 없이 버전 2를 읽고 버전을 3으로 올리며 도서를 한 권 더 담게 됩니다. 결국 두 문제를 해결하려면 '충돌했을 때 누가 다시 시도할 것인가'와 '이미 처리한 요청임을 어디에 기록할 것인가'를 각각 나누어 풀어야 했습니다.
+앞선 요청이 이미 커밋을 마치고 버전을 2로 올려 두었다면, 잠시 뒤에 도착한 재전송 요청은 아무 충돌 없이 버전 2를 읽고 버전을 3으로 올리며 도서를 한 권 더 담게 됩니다. 결국 두 문제를 해결하려면 '충돌했을 때 누가 다시 시도할 것인가'와 '이미 처리한 요청임을 어디에 기록할 것인가'를 각각 나누어 풀어야 했습니다.
 
-## 다시 눌러 줄 사람이 없는 작업
+## 결제 후처리의 버전 충돌 재시도 설계
 
 먼저 결제 후 장바구니 차감부터 살펴보겠습니다. 동일한 버전 충돌인데 왜 일반 사용자 요청에는 `409` 에러를 내려보내고, 결제 후처리는 서버가 직접 재시도해야 할까요? 판단 기준은 **실패했을 때 다시 시도할 주체가 누구인가**에 있습니다.
 
-사용자가 화면에서 수량을 수정하다 `409` 응답을 받으면 클라이언트가 최신 장바구니 상태를 다시 불러오고 사용자가 화면을 확인한 뒤 조작하면 됩니다. 반면 백그라운드에서 실행되는 결제 후처리는 실패해도 사용자 화면에 알림이 표시되지 않고, 대신 버튼을 다시 눌러 줄 주체도 없습니다. 게다가 '방금 구매한 상품이 아직 장바구니에 남아 있다면 삭제한다'는 작업은 여러 번 반복 실행해도 결과가 동일한 멱등 연산이므로 서버가 자체 재시도하기에 적합합니다.
+사용자가 화면에서 수량을 수정하다 `409` 응답을 받으면 클라이언트가 최신 장바구니 상태를 다시 불러오고 사용자가 화면을 확인한 뒤 조작하면 됩니다. 반면 백그라운드에서 실행되는 결제 후처리는 실패해도 사용자 화면에 알림이 표시되지 않고, 대신 버튼을 다시 눌러 줄 사람도 없습니다. 게다가 '방금 구매한 상품이 아직 장바구니에 남아 있다면 삭제한다'는 작업은 여러 번 반복 실행해도 결과가 같아지는 연산이므로 서버가 자체 재시도하기에 적합합니다.
 
 ```java
 public void execute(final Long userId, final Collection<Long> productIds) {
@@ -71,134 +71,138 @@ public void execute(final Long userId, final Collection<Long> productIds) {
 }
 ```
 
-코드는 간결하지만 두 가지 설계 의도를 담았습니다. 첫째로 재시도 루프를 감싸는 바깥 메서드에는 `@Transactional`을 붙이지 않았습니다. 실제 삭제를 수행하는 안쪽 유스케이스에만 트랜잭션을 걸어 두어야 충돌이 난 시도가 롤백되고, 다음 시도가 새로운 트랜잭션에서 최신 `version`을 다시 읽어 올 수 있기 때문입니다. 또한 이 재시도 유스케이스를 결제 도메인이 아닌 장바구니 도메인 내부에 두어, 결제 모듈이 장바구니의 내부 동시성 제어 방식을 알지 않아도 되도록 책임을 분리했습니다.
+코드는 간결하지만 두 가지 설계 의도를 담았습니다. 첫째로 재시도 루프를 감싸는 바깥 메서드(`DeletePurchasedCartItemsUseCase`)에는 `@Transactional`을 붙이지 않았습니다. 실제 삭제를 수행하는 안쪽 유스케이스에만 트랜잭션을 걸어 두어야 충돌이 난 시도가 깔끔하게 롤백되고, 다음 시도가 새로운 트랜잭션에서 최신 `version`을 다시 읽어 올 수 있기 때문입니다. 또한 이 재시도 유스케이스를 결제 도메인이 아닌 장바구니 도메인 내부에 두어, 결제 모듈이 장바구니의 내부 버전 검증 방식을 알지 않아도 되도록 책임을 분리했습니다.
 
-둘째로 재시도 로직에 흔히 넣는 지수 백오프(대기 시간)를 두지 않았습니다. 비관적 락 대기나 외부 API 호출 한도 초과라면 잠시 기다리는 편이 맞지만, 낙관적 락 충돌이 감지되었다는 것은 **경합하던 상대 트랜잭션이 이미 커밋을 마쳤다는 뜻**입니다. 불필요하게 대기하지 않고 즉시 새 트랜잭션으로 재시도하는 편이 가장 빠르게 수렴합니다. 물론 한 사용자가 같은 순간에 네 번 이상 연속으로 장바구니를 수정해 최대 재시도(3회)를 모두 소진하거나 그 직후 서버가 종료되면 상품이 남을 수 있지만, 발생 빈도가 매우 낮은 경우를 위해 처음부터 무거운 영속 큐를 도입하기보다 경고 로그로 빈도를 먼저 관측하고 필요시 확장하는 방향을 선택했습니다.
+둘째로 재시도 로직에 흔히 넣는 지수 백오프(재시도 간격을 점차 늘리는 대기 시간)를 두지 않았습니다. 비관적 락 경합이나 외부 API 호출 한도 초과라면 잠시 기다리는 편이 맞지만, 낙관적 락 충돌이 감지되었다는 것은 **경합하던 상대 트랜잭션이 이미 커밋을 마쳤다는 뜻**입니다. 불필요하게 대기하지 않고 즉시 새 트랜잭션으로 재시도하는 편이 가장 빠르게 수렴합니다. 물론 한 사용자가 같은 순간에 연속으로 장바구니를 수정해 최대 시도 횟수(첫 시도 포함 3회)를 모두 소진하거나 후처리 도중 인스턴스가 종료되면 상품이 남을 수 있지만, 발생 빈도가 낮은 예외를 위해 처음부터 별도 재처리 저장소를 도입하기보다 경고 로그로 빈도를 먼저 관측하고 필요할 때 확장하는 방향을 택했습니다.
 
 이렇게 비동기 차감 경로의 충돌 문제를 정리한 뒤, 다음 과제인 '응답 유실 시 같은 도서가 중복으로 담기는 문제'로 넘어갔습니다.
 
-## Redis 대신 같은 트랜잭션에 적기
+## 단일 트랜잭션 Idempotency-Key 도입
 
-비멱등 API의 중복 실행을 막는 표준적인 방법은 클라이언트가 한 번의 클릭(하나의 사용자 의도)마다 고유한 `Idempotency-Key` 헤더를 생성해 보내고, 서버가 이미 처리한 키라면 쓰기를 건너뛰고 성공(`200`)을 반환하는 것입니다. 이때 핵심 결정은 **그 멱등 키를 어디에 저장할 것인가**였습니다.
+수량을 더하는 담기 API처럼 같은 요청이 여러 번 도착했을 때 결과가 달라지는 문제를 막으려면 API에 **멱등성(Idempotency, 동일한 요청을 여러 번 적용해도 한 번만 적용한 것과 같은 상태를 유지하는 성질)**을 부여해야 합니다. 이를 위해 프론트엔드가 사용자의 클릭 의도 한 번마다 고유한 문자열인 **`Idempotency-Key`(멱등 키)** 헤더를 생성해 보내고, 서버는 이미 처리한 키가 다시 도착하면 추가 담기를 건너뛰고 성공(`200`)을 반환하도록 설계했습니다. 이때 가장 중요한 결정은 **그 멱등 키를 어디에 저장할 것인가**였습니다.
 
-만료 시간(TTL)이 필요한 키 저장소라고 하면 보통 Redis를 먼저 떠올리게 됩니다. 하지만 장바구니 원본 데이터는 MySQL에 있는데 멱등 키만 Redis에 따로 저장하면 두 저장소 사이에 정합성 틈이 생깁니다. MySQL에 상품을 담고 커밋한 직후, Redis에 처리 완료 키를 기록하기 직전에 서버가 중단되거나 네트워크 순단이 발생하면 어떻게 될까요? 뒤이어 도착한 재전송 요청은 Redis에서 키를 찾지 못해 다시 상품을 담게 됩니다. 컨트롤러 앞단 AOP에서 트랜잭션 밖으로 키를 확인하는 구조도 같은 문제를 안고 있고, `carts` 행에 마지막 키 1개만 저장하는 방식은 '도서 A 응답 유실 → 도서 B 담기 → 도서 A 지연 재전송' 순서로 요청이 섞일 때 이전 키가 덮어써지는 한계가 있었습니다.
+만료 시간(TTL)이 필요한 키 저장소라고 하면 보통 Redis를 먼저 떠올리게 됩니다. 하지만 장바구니 원본 데이터는 MySQL에 있는데 멱등 키만 Redis에 따로 저장하면 두 저장소 사이에 정합성 틈이 생깁니다. MySQL에 상품을 담고 커밋한 직후, Redis에 완료 키를 기록하기 직전에 인스턴스가 중단되거나 네트워크 순단이 발생하면 어떻게 될까요? 뒤이어 도착한 재전송 요청은 Redis에서 키를 찾지 못해 상품을 한 번 더 담게 됩니다. 컨트롤러 앞단 AOP에서 유스케이스 트랜잭션 밖으로 키를 관리하는 방식도 같은 문제를 안고 있고, `carts` 행에 마지막 키 1개만 저장하는 방식은 '도서 A 응답 유실 → 도서 B 담기 → 도서 A 지연 재전송' 순서로 요청이 섞일 때 앞선 키가 덮어써지는 한계가 있었습니다.
 
-결국 선택한 저장소는 MySQL 테이블(`cart_add_requests`)이었습니다. 키를 영구 보관하기 위해서가 아니라, **상품을 장바구니에 담는 쓰기와 멱등 키를 기록하는 쓰기를 하나의 DB 트랜잭션으로 묶기 위해서**였습니다. 두 작업이 단일 트랜잭션으로 묶이면 함께 커밋되거나 함께 롤백되므로 '상품은 담겼는데 멱등 키만 빠진' 상태가 원천적으로 사라집니다. 다만 이 단일 트랜잭션 결합은 장바구니 담기처럼 '내 DB에 기록하는 작업이 곧 전체 결과인 API'일 때만 유효합니다. 카드사 결제 승인이나 외부 메시지 발송처럼 DB 외부 호출이 포함된 API라면, 외부 호출 전에 키를 먼저 선점 상태로 커밋해 두는 2단계 상태 관리가 필요하므로 이 구조를 그대로 적용하면 안 됩니다.
+결국 선택한 저장소는 MySQL의 별도 테이블(`cart_add_requests`)이었습니다. 키를 오래 보관하기 위해서가 아니라, **상품을 장바구니에 담는 쓰기와 멱등 키를 기록하는 쓰기를 하나의 DB 트랜잭션으로 묶기 위해서**였습니다. 두 작업이 단일 트랜잭션으로 묶이면 함께 커밋되거나 함께 롤백되므로 '상품은 담겼는데 멱등 키만 빠진' 상태가 원천적으로 사라집니다. 다만 이 단일 트랜잭션 결합은 장바구니 담기처럼 내 DB에 기록하는 작업이 곧 전체 결과인 API일 때만 유효합니다. 카드사 결제 승인이나 외부 메시지 발송처럼 DB 바깥의 외부 호출이 포함된 API라면, 외부 호출 전에 키를 먼저 처리 중 상태로 커밋해 두는 2단계 상태 관리가 필요하므로 이 구조를 그대로 적용하면 안 됩니다.
 
 ```java
 @Transactional
-public void execute(final AddCartItemCommand command) {
+public void execute(
+    final AddCartItemCommand command,
+    final CartProductStockValidator stockValidator
+) {
     final Cart cart = cartRepository.findByUserIdForChange(command.userId())
-        .orElseThrow(CartNotFoundException::new); // 장바구니 버전 선점
+        .orElseThrow(() -> new CoreException(ErrorCode.CART_NOT_FOUND));
 
+    // 이미 처리한 요청이면 재고·한도 검사 없이 즉시 종료한다
     if (command.requestKey() != null && !registerIfNew(cart.id(), command)) {
-        return; // 이미 처리된 동일 요청은 재고·한도 검사 없이 즉시 200 반환
+        return;
     }
     // 수량 · 재고 · 30종 한도 검사 후 상품 담기
 }
 ```
 
-키를 확인하는 순서도 세심하게 배치했습니다. 장바구니 버전을 먼저 선점한 직후, 그리고 재고나 장바구니 30종 한도를 검사하기 **전**에 멱등 키를 확인합니다. 만약 첫 번째 요청이 마지막 남은 재고 1개를 담아 커밋까지 마쳤는데 응답만 끊어졌다면, 뒤이어 도착한 재전송 요청에 '재고 부족' 에러를 내려보내서는 안 되기 때문입니다. 동일한 키와 동일한 상품·수량 요청이라면 현재 재고가 0이 되었더라도 이미 성공한 요청으로 인정해 `200`을 반환하고, 반대로 첫 시도 자체가 재고 부족 등 비즈니스 예외로 실패했을 때는 트랜잭션과 함께 키 기록도 롤백되어 같은 키로 다시 시도할 수 있습니다. (다른 상품이나 수량에 기존 키를 재사용하면 `409 IDEMPOTENCY_CONFLICT`로 차단합니다.)
-
-여기까지 구현하고 만료된 키를 정리하는 쿼리 한 줄을 추가했을 때만 해도 구현이 마무리된 줄 알았습니다. 실제 MySQL 컨테이너 환경에서 동시성 통합 테스트를 실행해 보기 전까지는 말입니다.
-
-## 지울 행이 0건인데 왜 멈춰 섰을까
-
-MySQL에는 Redis처럼 자동 TTL 만료 기능이 없으므로, 테이블이 계속 커지지 않도록 새 키를 저장할 때 해당 장바구니에서 24시간이 지난 만료 키를 함께 정리하도록 했습니다. 처음 작성한 쿼리는 흔히 떠올릴 수 있는 범위 조건 `DELETE`였습니다.
-
-```sql
-DELETE FROM cart_add_requests WHERE cart_id = ? AND created_at < ?
-```
-
-언뜻 보면 단순한 정리 쿼리입니다. 특히 막 장바구니를 사용하기 시작한 회원이라면 24시간이 지난 만료 키가 0건일 테니 아무 잠금 없이 곧장 넘어갈 것처럼 보입니다. 그런데 실제 MySQL에서 여러 회원이 동시에 장바구니 담기를 수행하는 테스트를 실행하자 예상 밖의 대기가 발생했습니다. **삭제할 만료 키가 단 한 건도 없는데, 한 회원의 만료 정리 쿼리가 다른 회원의 새로운 키 `INSERT`를 잠금 대기로 멈춰 세운 것**입니다.
-
-원인은 InnoDB의 기본 격리 수준(`REPEATABLE READ`) 동작 방식에 있었습니다. 범위 조건(`created_at < ?`)이 포함된 `DELETE`를 실행하면 InnoDB는 실제 삭제할 행이 0건이더라도 조건이 걸친 인덱스의 빈 구간(Gap)과 인접 구간에 갭 락(Gap Lock / Next-Key Lock)을 걸어 다른 트랜잭션의 `INSERT`를 대기시킵니다. 오래된 데이터를 정리하려고 넣은 쿼리 한 줄이 정상적인 동시 담기 처리량을 떨어뜨리고 있었던 셈입니다.
-
-원인을 파악한 뒤 해결 방법은 명확했습니다. 범위 조건으로 곧바로 `DELETE`를 실행하는 대신, **잠금 없는 일반 `SELECT`로 만료된 키의 ID 목록을 먼저 조회하고, 실제로 만료된 행이 존재할 때만 기본키(PK) 단위로 삭제**하도록 변경했습니다.
-
-<figure class="bv-figure">
-  <div class="bv-header">
-   <p class="bv-title">만료된 멱등 키 정리 쿼리: 범위 DELETE와 PK 단위 삭제의 잠금 비교</p>
-   <p class="bv-subtitle">지울 행이 0건일 때도 빈 인덱스 구간을 잠그던 쿼리를 잠금 없는 조회 후 단건 삭제로 변경합니다.</p>
-  </div>
-  <svg class="bv-svg" viewBox="0 0 760 272" role="img" aria-label="AS-IS 범위 조건 DELETE는 삭제할 행이 0건이어도 인덱스 빈 구간에 갭 락을 걸어 다른 회원의 INSERT를 대기시키지만, TO-BE는 잠금 없는 SELECT 후 조회된 PK만 삭제해 이웃 회원의 담기를 전혀 막지 않는 비교 도식">
-   <rect x="16" y="12" width="352" height="248" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
-   <rect x="32" y="28" width="58" height="22" rx="6" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
-   <text x="61" y="43" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11" font-weight="700">AS-IS</text>
-   <text x="100" y="44" fill="var(--bv-ink)" font-size="13" font-weight="700">범위 조건(created_at &lt; ?) 바로 삭제</text>
-   <rect x="36" y="68" width="312" height="72" rx="10" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
-   <circle cx="36" cy="68" r="11" fill="var(--bv-bad)" />
-   <text x="36" y="72" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">1</text>
-   <text x="192" y="95" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="700">지울 행이 0건인데 빈 구간까지 잠금</text>
-   <text x="192" y="116" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">범위 DELETE가 인접 인덱스 틈새에 갭 락을 건다</text>
-   <line x1="192" y1="144" x2="192" y2="164" stroke="var(--bv-bad)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
-   <rect x="36" y="168" width="312" height="72" rx="10" fill="var(--bv-node)" stroke="var(--bv-bad-border)" />
-   <circle cx="36" cy="168" r="11" fill="var(--bv-bad)" />
-   <text x="36" y="172" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">2</text>
-   <text x="192" y="195" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="700">이웃 회원의 새 장바구니 담기 대기</text>
-   <text x="192" y="216" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">청소할 데이터가 없는데도 INSERT가 줄지어 대기</text>
-   <rect x="392" y="12" width="352" height="248" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
-   <rect x="408" y="28" width="62" height="22" rx="6" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
-   <text x="439" y="43" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11" font-weight="700">TO-BE</text>
-   <text x="480" y="44" fill="var(--bv-ink)" font-size="13" font-weight="700">일반 조회 후 기본키(ID)로만 삭제</text>
-   <rect x="412" y="68" width="312" height="72" rx="10" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
-   <circle cx="412" cy="68" r="11" fill="var(--bv-good)" />
-   <text x="412" y="72" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">1</text>
-   <text x="568" y="95" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">잠금 없는 SELECT로 만료 ID만 먼저 확인</text>
-   <text x="568" y="116" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">대부분 0건이므로 아무 잠금 없이 즉시 종료</text>
-   <line x1="568" y1="144" x2="568" y2="164" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
-   <rect x="412" y="168" width="312" height="72" rx="10" fill="var(--bv-node)" stroke="var(--bv-good-border)" />
-   <circle cx="412" cy="168" r="11" fill="var(--bv-good)" />
-   <text x="412" y="172" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">2</text>
-   <text x="568" y="195" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="700">만료 행이 있을 때만 해당 ID만 집어 삭제</text>
-   <text x="568" y="216" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">빈 구간을 잠그지 않아 다른 회원의 INSERT와 무관</text>
-  </svg>
-</figure>
-
-기존 범위 `DELETE`에서는 삭제할 데이터가 0건이어도 인덱스 빈 구간에 잠금이 걸려(①) 다른 회원의 담기 요청까지 대기해야 했습니다(②). 바꾼 구조에서는 대부분의 요청이 잠금 없는 가벼운 `SELECT` 한 번으로 끝나고(①), 실제로 24시간이 지난 키가 조회될 때만 해당 기본키 행만 정확히 집어 삭제하므로 다른 회원의 `INSERT`를 방해하지 않습니다(②).
+키를 확인하는 순서도 세심하게 배치했습니다. 장바구니 버전을 먼저 올려 같은 장바구니에 대한 동시 진입을 직렬화한 직후, 그리고 재고나 장바구니 30종 한도를 검사하기 **전**에 멱등 키를 확인합니다. 만약 첫 번째 요청이 마지막 남은 재고 1개를 담아 커밋까지 마쳤는데 응답만 끊어졌다면, 뒤이어 도착한 재전송 요청에 '재고 부족' 에러를 내려보내서는 안 되기 때문입니다. 동일한 키와 동일한 상품·수량 요청이라면 현재 재고가 0이 되었더라도 이미 성공한 요청으로 인정해 `200`을 반환하고, 반대로 첫 시도 자체가 재고 부족 등 비즈니스 예외로 실패했을 때는 트랜잭션과 함께 키 기록도 롤백되어 같은 키로 다시 시도할 수 있습니다. 다른 상품이나 수량에 기존 키를 재사용하면 `409 IDEMPOTENCY_CONFLICT`로 차단합니다.
 
 <figure class="bv-figure">
   <div class="bv-header">
    <p class="bv-title">응답 연결 끊김 시 장바구니 중복 담기 실측 비교</p>
    <p class="bv-subtitle">로컬 HTTP/1.1 응답 단절 프록시 환경에서 Idempotency-Key 유무에 따른 DB 수량 변화를 비교합니다.</p>
   </div>
-  <svg class="bv-svg" viewBox="0 0 760 276" role="img" aria-label="Idempotency-Key가 없으면 응답 끊김과 재클릭으로 3번 중복 담겨 수량이 4에서 7로 증가하지만, 키를 같은 트랜잭션에 저장하면 5번 중복 도착해도 수량이 1에서 2로 정확히 1개만 증가하는 비교 다이어그램">
-   <rect x="16" y="12" width="728" height="118" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
-   <rect x="32" y="26" width="58" height="22" rx="6" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
-   <text x="61" y="41" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11" font-weight="700">AS-IS</text>
-   <text x="102" y="42" fill="var(--bv-ink)" font-size="12.5" font-weight="600">멱등 키 없음 · 커밋 후 응답만 끊기면 재전송마다 +1 누적</text>
-   <rect x="32" y="62" width="190" height="52" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
-   <text x="127" y="83" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">응답 끊김 (2회) + 재클릭 (1회)</text>
-   <text x="127" y="101" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">총 3회 동일 담기 요청 도착</text>
-   <line x1="228" y1="88" x2="278" y2="88" stroke="var(--bv-bad)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
-   <rect x="284" y="62" width="212" height="52" rx="10" fill="var(--bv-node)" stroke="var(--bv-bad-border)" />
-   <text x="390" y="83" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">매번 신규 담기로 커밋</text>
-   <text x="390" y="101" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">@Version은 동시 충돌만 감지</text>
-   <line x1="502" y1="88" x2="552" y2="88" stroke="var(--bv-bad)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
-   <rect x="558" y="62" width="170" height="52" rx="10" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
-   <text x="643" y="83" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="13" font-weight="700">DB 수량 4 → 7</text>
-   <text x="643" y="101" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11.5">+3 중복 누적 발생</text>
-   <rect x="16" y="146" width="728" height="118" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
-   <rect x="32" y="160" width="62" height="22" rx="6" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
-   <text x="63" y="175" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11" font-weight="700">TO-BE</text>
-   <text x="106" y="176" fill="var(--bv-ink)" font-size="12.5" font-weight="600">단일 트랜잭션 키 기록 · 재전송은 쓰기 없이 즉시 200 반환</text>
-   <rect x="32" y="196" width="190" height="52" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
-   <text x="127" y="217" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">응답 끊김 (4회) + 재클릭 (1회)</text>
-   <text x="127" y="235" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">총 5회 같은 키로 중복 도착</text>
-   <line x1="228" y1="222" x2="278" y2="222" stroke="var(--bv-muted)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
-   <rect x="284" y="196" width="212" height="52" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
-   <text x="390" y="217" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">같은 트랜잭션에서 키 먼저 확인</text>
-   <text x="390" y="235" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">이미 처리한 키는 쓰기 건너뜀</text>
-   <line x1="502" y1="222" x2="552" y2="222" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" />
-   <rect x="558" y="196" width="170" height="52" rx="10" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
-   <text x="643" y="217" text-anchor="middle" fill="var(--bv-good-ink)" font-size="13" font-weight="700">DB 수량 1 → 2</text>
-   <text x="643" y="235" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11.5">정확히 +1만 반영</text>
+  <svg class="bv-svg" viewBox="0 0 760 284" role="img" aria-label="AS-IS에서는 응답 끊김과 재클릭으로 3회 중복 도착할 때 DB 수량이 4에서 7로 3개 누적되지만, TO-BE에서 단일 트랜잭션 Idempotency-Key를 적용하면 5회 중복 도착해도 DB 수량이 1에서 2로 정확히 1개만 반영되는 비교 도식">
+   <rect x="16" y="14" width="728" height="120" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+   <rect x="32" y="28" width="58" height="22" rx="6" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+   <text x="61" y="43" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11" font-weight="700">AS-IS</text>
+   <text x="102" y="44" fill="var(--bv-ink)" font-size="12.5" font-weight="600">멱등 키 없음 · 커밋 후 응답만 끊기면 재전송마다 수량 누적</text>
+   <rect x="32" y="64" width="194" height="54" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <text x="129" y="86" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">응답 끊김 2회 + 재클릭 1회</text>
+   <text x="129" y="104" text-anchor="middle" fill="var(--bv-muted)" font-size="11">총 3회 동일 담기 요청 도착</text>
+   <line x1="232" y1="91" x2="278" y2="91" stroke="var(--bv-muted)" stroke-width="1.75" stroke-dasharray="2 5" stroke-linecap="round" />
+   <rect x="284" y="64" width="212" height="54" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <text x="390" y="86" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">매번 신규 담기로 커밋</text>
+   <text x="390" y="104" text-anchor="middle" fill="var(--bv-muted)" font-size="11">버전 검사는 동시 충돌만 감지</text>
+   <line x1="502" y1="91" x2="548" y2="91" stroke="var(--bv-bad)" stroke-width="1.75" stroke-dasharray="2 5" stroke-linecap="round" />
+   <rect x="554" y="64" width="174" height="54" rx="10" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+   <text x="641" y="86" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="13" font-weight="700">4권에서 7권으로 증가</text>
+   <text x="641" y="104" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11">3권 중복 반영</text>
+   <rect x="16" y="150" width="728" height="120" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+   <rect x="32" y="164" width="62" height="22" rx="6" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+   <text x="63" y="179" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11" font-weight="700">TO-BE</text>
+   <text x="106" y="180" fill="var(--bv-ink)" font-size="12.5" font-weight="600">단일 트랜잭션 키 기록 · 재전송은 쓰기 없이 즉시 200 반환</text>
+   <rect x="32" y="200" width="194" height="54" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <text x="129" y="222" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">응답 끊김 4회 + 재클릭 1회</text>
+   <text x="129" y="240" text-anchor="middle" fill="var(--bv-muted)" font-size="11">총 5회 같은 키로 중복 도착</text>
+   <line x1="232" y1="227" x2="278" y2="227" stroke="var(--bv-muted)" stroke-width="1.75" stroke-dasharray="2 5" stroke-linecap="round" />
+   <rect x="284" y="200" width="212" height="54" rx="10" fill="var(--bv-node)" stroke="var(--bv-border-strong)" />
+   <text x="390" y="222" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="600">같은 트랜잭션에서 키 먼저 확인</text>
+   <text x="390" y="240" text-anchor="middle" fill="var(--bv-muted)" font-size="11">이미 처리된 키는 쓰기 생략</text>
+   <line x1="502" y1="227" x2="548" y2="227" stroke="var(--bv-good)" stroke-width="1.75" stroke-dasharray="2 5" stroke-linecap="round" />
+   <rect x="554" y="200" width="174" height="54" rx="10" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+   <text x="641" y="222" text-anchor="middle" fill="var(--bv-good-ink)" font-size="13" font-weight="700">1권에서 2권으로 유지</text>
+   <text x="641" y="240" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11">정확히 1권만 반영</text>
   </svg>
 </figure>
 
-다시 응답 단절 프록시를 끼워 프론트엔드와 백엔드를 함께 검증해 보니 차이는 분명했습니다. 멱등 키가 없던 상태에서는 커밋 직후 응답 끊김 두 번과 재클릭 한 번이 겹치며 수량이 4에서 7로 세 권이나 증가했습니다. 반면 키를 적용한 뒤에는 응답 끊김 네 번과 재클릭 한 번으로 총 다섯 번의 중복 요청이 도착했는데도 장바구니 수량은 1에서 2로 정확히 한 권만 반영되었습니다. 프론트엔드 역시 네트워크 오류나 `5xx`, `CONCURRENT_CHANGE`가 발생하면 메모리에 보관 중인 키를 재사용하고, 정상 응답을 받거나 목록을 새로 불러왔을 때만 키를 폐기해 사용자가 의도적으로 한 권을 더 담는 동작은 자연스럽게 수행되도록 맞췄습니다.
+응답 단절 프록시를 사이에 두고 프론트엔드와 백엔드를 함께 검증해 보니 차이는 분명했습니다. 멱등 키가 없던 상태에서는 커밋 직후 응답 끊김 두 번과 재클릭 한 번이 겹치며 수량이 4에서 7로 세 권이나 늘어났습니다. 반면 키를 적용한 뒤에는 응답 끊김 네 번과 재클릭 한 번으로 총 다섯 번의 중복 요청이 도착했는데도 장바구니 수량은 1에서 2로 정확히 한 권만 반영되었습니다. 프론트엔드 역시 네트워크 오류나 `5xx`, `CONCURRENT_CHANGE`가 발생하면 메모리에 보관 중인 키를 재사용하고, 정상 응답을 받거나 장바구니 목록을 새로 불러왔을 때만 키를 폐기해 사용자가 의도적으로 한 권을 더 담는 동작은 자연스럽게 수행되도록 맞췄습니다.
 
-아래 시뮬레이터에서 커밋 직후 응답 끊김 재전송과 만료 키 0건 `DELETE` 갭 락 현상을 직접 재현해 볼 수 있습니다.
+여기까지 검증을 마치고 오래된 키를 정리하는 쿼리 한 줄을 추가했을 때만 해도 모든 구현이 끝난 줄 알았습니다. 실제 MySQL 컨테이너 환경에서 여러 회원의 동시 담기 통합 테스트를 실행해 보기 전까지는 말입니다.
+
+## 범위 조건 삭제는 왜 갭 락을 걸었을까
+
+MySQL에는 Redis처럼 자동 TTL 만료 기능이 없으므로, 테이블이 무한정 커지지 않도록 새 키를 저장할 때 해당 장바구니에서 24시간이 지난 만료 키를 함께 지우도록 했습니다. 처음 작성한 쿼리는 흔히 떠올릴 수 있는 범위 조건 `DELETE`였습니다.
+
+```sql
+DELETE FROM cart_add_requests WHERE cart_id = ? AND created_at < ?
+```
+
+언뜻 보면 단순한 정리 쿼리입니다. 특히 막 장바구니를 사용하기 시작한 회원이라면 24시간이 지난 만료 키가 0건일 테니 아무 잠금 없이 곧장 넘어갈 것처럼 보입니다. 그런데 실제 MySQL에서 여러 회원이 동시에 장바구니 담기를 수행하는 테스트를 실행하자 예상 밖의 대기가 발생했습니다. **삭제할 만료 키가 단 한 건도 없는데, 한 회원의 만료 키 정리 쿼리가 다른 회원의 새로운 키 `INSERT`를 잠금 대기로 멈춰 세운 것**입니다.
+
+원인은 InnoDB의 기본 격리 수준(`REPEATABLE READ`) 동작 방식에 있었습니다. 범위 조건(`created_at < ?`)이 포함된 `DELETE`를 실행하면 InnoDB는 실제 삭제할 행이 0건이더라도, 조건이 걸친 인덱스 행과 행 사이의 빈 구간까지 함께 잠가 새로운 삽입을 막는 **갭 락(Gap Lock / Next-Key Lock)**을 설정합니다. 이 빈 구간에 다른 장바구니의 새 키가 들어가야 하면 앞선 트랜잭션이 커밋될 때까지 줄지어 기다리게 됩니다. 오래된 데이터를 정리하려고 넣은 쿼리 한 줄이 정상적인 동시 담기 처리량을 떨어뜨리고 있었던 셈입니다.
+
+원인을 파악한 뒤 해결 방법은 명확했습니다. 범위 조건으로 곧바로 `DELETE`를 실행하는 대신, Spring Data JPA의 파생 삭제 메서드(`deleteByCartIdAndCreatedAtBefore`)를 사용해 **잠금 없는 일반 `SELECT`로 만료된 행을 먼저 조회하고, 실제로 만료된 행이 존재할 때만 기본키(`id`) 단위로 삭제**하도록 변경했습니다.
+
+<figure class="bv-figure">
+  <div class="bv-header">
+   <p class="bv-title">만료된 멱등 키 정리: 범위 조건 DELETE와 기본키 단위 삭제의 잠금 비교</p>
+   <p class="bv-subtitle">삭제할 행이 0건일 때도 빈 인덱스 구간을 잠그던 쿼리를 잠금 없는 조회 후 단건 삭제로 변경합니다.</p>
+  </div>
+  <svg class="bv-svg" viewBox="0 0 760 286" role="img" aria-label="AS-IS 범위 조건 DELETE는 삭제할 행이 0건이어도 인덱스 빈 구간에 갭 락을 걸어 다른 회원의 INSERT를 대기시키지만, TO-BE는 잠금 없는 SELECT 후 조회된 기본키만 삭제해 다른 회원의 담기를 막지 않는 비교 도식">
+   <rect x="16" y="14" width="352" height="258" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+   <rect x="34" y="30" width="58" height="22" rx="6" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+   <text x="63" y="45" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11" font-weight="700">AS-IS</text>
+   <text x="104" y="46" fill="var(--bv-ink)" font-size="12.5" font-weight="700">범위 조건(created_at &lt; ?) 즉시 삭제</text>
+   <rect x="38" y="74" width="308" height="74" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <circle cx="38" cy="74" r="12" fill="var(--bv-node)" stroke="var(--bv-border-strong)" stroke-width="1.5" />
+   <text x="38" y="78" text-anchor="middle" fill="var(--bv-ink)" font-size="11" font-weight="700">1</text>
+   <text x="192" y="102" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">삭제할 행이 0건인데 빈 구간까지 잠금</text>
+   <text x="192" y="123" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">범위 DELETE가 인접 인덱스 구간에 갭 락 설정</text>
+   <line x1="192" y1="152" x2="192" y2="174" stroke="var(--bv-bad)" stroke-width="1.75" stroke-dasharray="2 4" stroke-linecap="round" />
+   <rect x="38" y="178" width="308" height="74" rx="10" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+   <circle cx="38" cy="178" r="12" fill="var(--bv-node)" stroke="var(--bv-bad-border)" stroke-width="1.5" />
+   <text x="38" y="182" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11" font-weight="700">2</text>
+   <text x="192" y="206" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="700">다른 회원의 새 장바구니 담기 대기</text>
+   <text x="192" y="227" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">삭제할 만료 키가 없는데도 INSERT가 줄지어 대기</text>
+   <rect x="392" y="14" width="352" height="258" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
+   <rect x="410" y="30" width="62" height="22" rx="6" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+   <text x="441" y="45" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11" font-weight="700">TO-BE</text>
+   <text x="484" y="46" fill="var(--bv-ink)" font-size="12.5" font-weight="700">잠금 없는 조회 후 기본키(ID) 단건 삭제</text>
+   <rect x="414" y="74" width="308" height="74" rx="10" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
+   <circle cx="414" cy="74" r="12" fill="var(--bv-node)" stroke="var(--bv-good-border)" stroke-width="1.5" />
+   <text x="414" y="78" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11" font-weight="700">1</text>
+   <text x="568" y="102" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">잠금 없는 SELECT로 만료 행 먼저 조회</text>
+   <text x="568" y="123" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">대부분 0건이므로 아무 잠금 없이 즉시 종료</text>
+   <line x1="568" y1="152" x2="568" y2="174" stroke="var(--bv-muted)" stroke-width="1.75" stroke-dasharray="2 4" stroke-linecap="round" />
+   <rect x="414" y="178" width="308" height="74" rx="10" fill="var(--bv-node)" stroke="var(--bv-border-strong)" />
+   <circle cx="414" cy="178" r="12" fill="var(--bv-node)" stroke="var(--bv-border-strong)" stroke-width="1.5" />
+   <text x="414" y="182" text-anchor="middle" fill="var(--bv-ink)" font-size="11" font-weight="700">2</text>
+   <text x="568" y="206" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">만료 행이 있을 때만 기본키로 정확히 삭제</text>
+   <text x="568" y="227" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">빈 구간을 잠그지 않아 다른 회원의 INSERT와 무관</text>
+  </svg>
+</figure>
+
+기존 범위 `DELETE`에서는 삭제할 데이터가 0건이어도 인덱스 빈 구간에 잠금이 걸려(①) 다른 회원의 담기 요청까지 대기해야 했습니다(②). 바꾼 구조에서는 대부분의 요청이 잠금 없는 가벼운 `SELECT` 한 번으로 끝나고(①), 실제로 24시간이 지난 키가 조회될 때만 해당 기본키 행만 정확히 집어 삭제하므로 다른 회원의 `INSERT`를 방해하지 않습니다(②). 물론 만료된 키가 여러 건 쌓여 있을 때는 한 번의 범위 삭제 대신 `SELECT`와 행 단위 `DELETE`가 실행되는 부수 비용이 생기지만, 한 장바구니에서 하루 동안 쌓이는 키 개수가 많지 않아 잠금 경합을 없애는 이점이 훨씬 컸습니다(장기간 다시 방문하지 않는 장바구니의 마지막 키들은 테이블 규모가 커질 때 별도 배치로 정리할 수 있습니다).
+
+아래 시뮬레이터에서 커밋 직후 응답 끊김 재전송과 만료 키 0건 `DELETE` 갭 락 현상을 직접 비교해 볼 수 있습니다.
 
 <CartConcurrencySimulator client:visible />
 
