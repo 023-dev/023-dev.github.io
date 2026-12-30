@@ -29,19 +29,19 @@ const SPECS: Record<LockKind, DiagramSpec> = {
 	},
 	named: {
 		pillTitle: "MySQL 네임드 락 · Named Lock (GET_LOCK)",
-		centerHeader: "MySQL 서버 · 이름 잠금",
+		centerHeader: "MySQL · 이름 잠금",
 		centerSub: "'new_book_import' (세션 귀속)",
 		bottomBannerTone: "neutral",
 		bottomBannerText:
 			"기존 MySQL만으로 동작하며 도서별 짧은 COMMIT이 가능해 1차 채택 (단, 배치가 끝날 때까지 잠금 세션 1개를 유지)",
 	},
 	shedlock: {
-		pillTitle: "ShedLock · 시간 기반 테이블 잠금 (Lease)",
+		pillTitle: "ShedLock · 테이블 만료 시각 기반 잠금",
 		centerHeader: "MySQL · shedlock 테이블",
 		centerSub: "단일 행 만료 시각 (lock_until)",
-		bottomBannerTone: "good",
+		bottomBannerTone: "neutral",
 		bottomBannerText:
-			"✓ 획득·해제 순간에만 커넥션을 쓰고 즉시 반납하며, 서버 다운과 유휴 연결 단절을 테이블의 시간 경계로 방어합니다",
+			"획득·해제 순간에만 커넥션을 쓰고 즉시 반납하며, 인스턴스 비정상 종료와 유휴 연결 단절을 만료 시각으로 방어합니다",
 	},
 };
 
@@ -818,8 +818,8 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							width="14"
 							height="40"
 							rx="4"
-							fill="var(--bv-good-tint)"
-							stroke="var(--bv-good)"
+							fill="var(--bv-group)"
+							stroke="var(--bv-border-strong)"
 							strokeWidth="1.5"
 						/>
 
@@ -875,18 +875,18 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							0행 반영 (대기 없이 즉시 스킵)
 						</text>
 
-						{/* Comparison highlight vs Named Lock: 0 lock connection held + table lease */}
+						{/* Middle execution: 0 lock connection held + table expiration timestamp */}
 						<rect
 							x="20"
 							y="186"
 							width="200"
 							height="74"
 							rx="10"
-							fill="var(--bv-good-tint)"
-							stroke="var(--bv-good)"
+							fill="var(--bv-group)"
+							stroke="var(--bv-border-strong)"
 							strokeWidth="1.6"
 						/>
-						<text x="120" y="208" textAnchor="middle" fill="var(--bv-good-ink)" fontSize="11.5" fontWeight="700">
+						<text x="120" y="208" textAnchor="middle" fill="var(--bv-ink)" fontSize="11.5" fontWeight="700">
 							잠금용 DB 커넥션 점유 0개
 						</text>
 						<text x="120" y="227" textAnchor="middle" fill="var(--bv-ink)" fontSize="10.5" fontWeight="600">
@@ -902,15 +902,15 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							width="192"
 							height="74"
 							rx="10"
-							fill="var(--bv-good-tint)"
-							stroke="var(--bv-good-border)"
+							fill="var(--bv-node)"
+							stroke="var(--bv-border-strong)"
 							strokeWidth="1.4"
 						/>
-						<text x="360" y="208" textAnchor="middle" fill="var(--bv-good-ink)" fontSize="11" fontWeight="700">
+						<text x="360" y="208" textAnchor="middle" fill="var(--bv-ink)" fontSize="11" fontWeight="700">
 							테이블에 lock_until 시각 유지
 						</text>
 						<text x="360" y="227" textAnchor="middle" fill="var(--bv-ink)" fontSize="10.5">
-							서버가 중간에 강제 종료되어도
+							인스턴스가 중간에 강제 종료되어도
 						</text>
 						<text x="360" y="245" textAnchor="middle" fill="var(--bv-muted)" fontSize="10">
 							lockAtMostFor 지나면 자동 만료
@@ -923,8 +923,8 @@ export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) 
 							width="14"
 							height="40"
 							rx="4"
-							fill="var(--bv-good-tint)"
-							stroke="var(--bv-good)"
+							fill="var(--bv-group)"
+							stroke="var(--bv-border-strong)"
 							strokeWidth="1.5"
 						/>
 
