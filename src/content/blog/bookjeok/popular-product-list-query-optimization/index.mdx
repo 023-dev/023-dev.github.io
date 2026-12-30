@@ -1,7 +1,7 @@
 ---
 visible: true
 title: "미리 집계한 인기순 목록이 11초나 걸린 이유"
-description: "261만 행 전체 정렬로 11.37초가 걸리던 인기순 첫 페이지를 2단계 분리 조회와 무중단 인덱스 전환으로 143ms까지 단축합니다."
+description: "261만 행 전체 정렬로 11.37초가 걸리던 인기순 첫 페이지를 2단계 분리 조회와 무중단 인덱스 공존, Redis 세대 키 캐시로 143ms까지 단축합니다."
 heroImage: "./thumbnail.png"
 date: 2026-12-17 19:06:48
 tags:
@@ -16,60 +16,60 @@ import PopularityQuerySimulator from "../../../../components/visual/simulators/P
 
 ## 시작하며
 
-안녕하세요. 최근 진행하고 있는 프로젝트에서 온라인 서점의 상품 카탈로그와 인기순 목록 조회 기능을 개발하고 있습니다. 서점의 대문 역할을 하는 상품 목록 화면은 사용자가 가장 먼저 마주하는 경로이기 때문에, 데이터 규모가 커지더라도 첫 페이지 응답 속도를 일정하게 유지하는 것이 중요합니다.
+안녕하세요. 최근 진행하고 있는 프로젝트에서 온라인 서점의 상품 카탈로그와 인기순 목록 조회 기능을 개발하고 있습니다. 사용자가 서점에 들어와 가장 자주 여는 상품 목록 화면은 전체 탐색 경험의 기준이 되기 때문에, 데이터 규모가 커지더라도 첫 페이지 응답 속도를 일정하게 유지하는 것이 중요합니다.
 
-인기순 목록을 조회할 때마다 주문과 리뷰 테이블을 실시간으로 집계하면 느려질 것을 예상해, 처음부터 판매량과 리뷰 지표를 미리 계산해 두는 `product_popularity_snapshots` 테이블을 별도로 운영하고 있었습니다. 하지만 상품과 도서, 스냅샷 데이터를 261만 행 규모로 적재해 검증함에 따라 예상 밖의 지연 문제가 발생하기 시작했습니다. 이미 집계가 끝난 스냅샷 테이블에서 상위 21개(`LIMIT 21`)만 가져오는 인기순 첫 페이지 조회가 매번 **11.37초**씩 걸렸고, 정렬용 인덱스를 새로 추가한 뒤에도 11.87초로 전혀 줄어들지 않았습니다. 스냅샷 테이블과 인덱스가 있는데도 반복되던 `261만 행 전체 정렬(filesort) 병목 문제`를 2단계 분리 조회와 무중단 인덱스 전환, 세대 키 캐시로 해결한 여정을 소개하려 합니다.
+인기순 목록을 요청할 때마다 주문과 리뷰 테이블을 실시간으로 집계하면 느려질 것을 예상해, 처음부터 상품별 판매량과 리뷰 지표를 한 시간 주기로 미리 계산해 두는 `product_popularity_snapshots` 테이블을 별도로 운영하고 있었습니다. 하지만 상품과 도서, 스냅샷 데이터를 각 261만 행 규모로 적재해 검증함에 따라 예상 밖의 지연 문제가 발생하기 시작했습니다. 이미 집계가 끝난 스냅샷 테이블에서 상위 21개(`LIMIT 21`, 화면 노출 20개와 다음 페이지 존재 확인용 1개)만 가져오는 인기순 첫 페이지 조회가 매번 **11.37초**씩 걸렸고, 정렬용 인덱스를 새로 맞춘 뒤에도 11.87초로 줄어들지 않았습니다. 스냅샷 테이블과 인덱스가 모두 준비되어 있는데도 반복되던 `261만 행 전체 정렬(filesort) 병목 문제`를 2단계 분리 조회와 무중단 인덱스 공존, Redis 세대 키 캐시로 해결한 여정을 소개하려 합니다.
 
 SQL의 `FROM` 절 맨 앞에 스냅샷 테이블을 적고 정렬 인덱스를 걸어 두었는데도, MySQL 옵티마이저는 왜 상위 21개만 읽지 않고 261만 행 전체를 매번 다시 정렬하고 있었을까요?
 
 이 글을 통해서
 
-1. 단일 조인 쿼리에서 옵티마이저가 인덱스를 외면하고 `filesort`를 수행한 원인과, 쿼리를 2단계로 분리해 순수 랭킹 SQL을 13,282ms에서 0.363ms(전체 응답 143.94ms)로 단축한 과정
-2. 무중단 롤링 배포 중 구버전 서버를 보호하는 인덱스 공존 전략과, 낡은 DB 조회가 최신 캐시를 덮어쓰는 경쟁 조건을 Redis 세대 키(Lua)로 방어한 과정
+1. 단일 조인 쿼리에서 옵티마이저가 정렬 인덱스를 타지 않고 `filesort`를 수행한 원인과, 쿼리를 2단계로 분리해 순수 랭킹 SQL을 13,282ms에서 0.363ms(전체 응답 143.94ms)로 단축한 과정
+2. 무중단 롤링 배포 중 구버전 인스턴스를 보호하는 2키·4키 인덱스 공존 전략과, 스냅샷 갱신 직전에 출발한 조회가 새 캐시를 덮어쓰는 경쟁 조건을 Redis 세대 키(Lua)로 차단한 과정
 
-을 차례대로 담아보았습니다. 대용량 목록 정렬 쿼리나 무중단 인덱스 변경을 고민하고 계신 분들도 함께 읽어보시면 좋을 것 같습니다.
+을 차례대로 담아보았습니다. 대용량 목록 정렬 쿼리나 무중단 인덱스 변경, 목록 캐시 무효화를 고민하고 계신 분들도 함께 읽어보시면 좋을 것 같습니다.
 
-## 왜 261만 행을 매번 정렬했을까
+## 왜 261만 행을 매번 다시 정렬했을까
 
-격리된 로컬 벤치마크 환경(`mysql:8.4.8`, InnoDB buffer pool `512MiB`, 세 테이블 각 261만 행 적재)에서 실행 계획(`EXPLAIN ANALYZE`)을 열어 보니 원인은 두 가지로 얽혀 있었습니다.
+격리된 로컬 벤치마크 환경(`mysql:8.4.8`, InnoDB buffer pool `512MiB`, 세 테이블 각 261만 행 적재)에서 실제 쿼리를 실행하며 성능을 측정하는 `EXPLAIN ANALYZE`로 실행 계획을 열어 보니 원인은 두 가지로 얽혀 있었습니다.
 
-첫 번째는 정렬 식과 인덱스의 불일치였습니다. 당시 쿼리는 `products`, `books`, `product_popularity_snapshots` 세 테이블을 조인한 뒤 `COALESCE(s.sales_quantity, 0) DESC, p.id DESC`로 정렬하고 있었습니다. 정렬 컬럼을 `COALESCE` 함수로 감싼 데다 보조 정렬 키도 스냅샷 테이블이 아닌 `products` 테이블의 `id`를 참조하고 있었기 때문에, 스냅샷 테이블의 복합 인덱스를 정렬에 그대로 활용할 수 없었습니다.
+첫 번째는 정렬 식과 인덱스의 불일치였습니다. 당시 쿼리는 `products`, `books`, `product_popularity_snapshots` 세 테이블을 조인한 뒤 `COALESCE(s.sales_quantity, 0) DESC, p.id DESC`로 정렬하고 있었습니다. 이미 `NOT NULL`인 정렬 컬럼을 `COALESCE` 함수로 감싼 데다 보조 정렬 키도 스냅샷 테이블이 아닌 `products` 테이블의 `id`를 참조하고 있었기 때문에, 스냅샷 테이블의 복합 인덱스를 정렬 순서대로 읽는 데 그대로 활용할 수 없었습니다.
 
-두 번째이자 더 결정적인 원인은 **조인 순서와 `LIMIT`이 적용되는 시점**이었습니다. MySQL 옵티마이저는 스냅샷의 인기순 상위 행부터 읽는 대신 `books` 테이블 261만 행을 먼저 스캔하며 `products`와 스냅샷을 차례로 조인했고, 조건을 통과한 후보 전체를 임시 공간에서 다시 정렬(`filesort`)한 뒤에야 마지막에 21개를 잘라 내고 있었습니다.
+두 번째이자 더 결정적인 원인은 **조인 순서와 `LIMIT`이 적용되는 시점**이었습니다. MySQL 옵티마이저는 스냅샷의 인기순 상위 행부터 읽는 대신 `books` 테이블 261만 행을 먼저 스캔하며 `products`와 스냅샷을 차례로 조인했고, 조건을 통과한 후보 전체를 메모리·디스크 임시 공간에 모아 다시 정렬하는 **`filesort`**를 끝낸 뒤에야 마지막에 21개를 잘라 내고 있었습니다.
 
 > LIMIT이 빠른 쿼리를 보장해 주지는 않습니다. 정렬하기 전에 몇 행을 읽고 있는지가 응답 시간을 결정합니다.
 
-원인을 확인했으니 해결도 단순해 보였습니다. `COALESCE`를 제거하고 정렬 기준과 일치하는 `(sales_quantity DESC, product_id DESC)` 인덱스를 추가한 뒤 `INNER JOIN`으로 변경하면 옵티마이저가 스냅샷 인덱스부터 21개를 읽어 오지 않을까 기대했습니다.
+원인을 확인했으니 첫 번째 시도는 단순했습니다. `COALESCE`를 제거하고 정렬 기준과 일치하는 `(sales_quantity DESC, product_id DESC)` 인덱스를 맞춘 뒤 `INNER JOIN`으로 변경하면 옵티마이저가 스냅샷 인덱스부터 21개를 읽어 오지 않을까 기대했습니다.
 
-## FROM 절의 순서는 실행 순서가 아니다
+## 실행 순서를 고정하는 2단계 분리 조회
 
-새 인덱스를 적용한 뒤 동일한 벤치마크를 다시 실행했습니다. 결과는 첫 페이지 중앙값 **11,871ms**였습니다. 11초대 지연이 전혀 줄어들지 않았습니다.
+인덱스를 정렬 기준에 맞춘 뒤 동일한 벤치마크를 다시 실행했습니다. 결과는 첫 페이지 중앙값 **11,871.42ms**였습니다. 11초대 지연이 전혀 줄어들지 않았습니다.
 
-실행 계획을 다시 확인해 보니 MySQL 옵티마이저는 새 인덱스가 추가되었는데도 여전히 `books` 테이블부터 읽어 전체를 조인하고 정렬하는 실행 계획을 선택하고 있었습니다. SQL의 `FROM` 절 맨 앞에 스냅샷 테이블을 작성한다고 해서 비용 기반 옵티마이저가 그 테이블을 조인의 출발점(드라이빙 테이블)으로 선택한다는 보장은 없습니다. `products`와 `books`의 삭제 여부(`deleted_at IS NULL`)나 출간일 조건이 한 쿼리에 함께 걸려 있으면, 옵티마이저는 통계 정보에 따라 다른 테이블부터 스캔하는 경로를 택하곤 합니다.
+실행 계획을 다시 확인해 보니 MySQL 옵티마이저는 새 인덱스가 있는데도 여전히 `books` 테이블부터 읽어 전체를 조인하고 정렬하는 계획을 선택하고 있었습니다. SQL의 `FROM` 절 맨 앞에 스냅샷 테이블을 작성한다고 해서 비용 기반 옵티마이저가 그 테이블을 **드라이빙 테이블**(조인을 시작할 때 가장 먼저 읽는 기준 테이블)로 선택한다는 보장은 없습니다. `products`와 `books`의 활성 여부(`deleted_at IS NULL`)나 출간일 조건이 한 쿼리에 함께 걸려 있으면, 옵티마이저는 통계 정보에 따라 다른 테이블부터 스캔하는 경로를 택하곤 합니다.
 
-옵티마이저의 선택에 의존하지 않고 실행 순서를 고정하기 위해, 하나의 큰 조인 쿼리를 역할이 명확한 **2단계 조회**로 분리했습니다.
+옵티마이저의 조인 순서 선택에 의존하지 않고 실행 순서를 고정하기 위해, 하나의 큰 조인 쿼리를 역할이 명확한 **2단계 분리 조회**로 나누었습니다.
 
 <figure class="bv-figure">
   <div class="bv-header">
    <p class="bv-title">AS-IS 단일 조인 정렬과 TO-BE 2단계 분리 조회 구조 비교</p>
-   <p class="bv-subtitle">261만 행을 모두 합친 뒤 정렬하던 쿼리를 '상위 21개 번호 확정'과 '상세 정보 조립' 두 단계로 나눕니다.</p>
+   <p class="bv-subtitle">261만 행을 모두 합친 뒤 정렬하던 쿼리를 상위 21개 번호 확정과 상세 정보 조립 두 단계로 분리합니다.</p>
   </div>
-  <svg class="bv-svg" viewBox="0 0 760 338" role="img" aria-label="AS-IS에서는 261만 행 세 테이블을 모두 조인하고 임시 공간에서 정렬한 뒤에야 21개를 잘라 11.37초가 걸렸으나, TO-BE에서는 1단계로 스냅샷 정렬 인덱스에서 상위 21개 ID만 뽑고 2단계로 해당 21건만 상세 조회해 143.94ms로 단축된 구조 비교">
+  <svg class="bv-svg" viewBox="0 0 760 338" role="img" aria-label="AS-IS에서는 261만 행 세 테이블을 먼저 조인하고 임시 공간에서 전체 정렬한 뒤에야 21개를 잘라 11.37초가 걸렸으나, TO-BE에서는 1단계로 스냅샷 정렬 인덱스에서 상위 21개 ID만 확정하고 2단계로 해당 21건만 상세 조회해 143.94ms로 단축된 구조 비교">
    <rect x="16" y="12" width="352" height="314" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
    <rect x="32" y="28" width="58" height="22" rx="6" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
    <text x="61" y="43" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11" font-weight="700">AS-IS</text>
-   <text x="100" y="44" fill="var(--bv-ink)" font-size="13" font-weight="700">세 테이블을 한 번에 합쳐 정렬</text>
-   <rect x="36" y="70" width="312" height="76" rx="10" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
-   <circle cx="36" cy="70" r="11" fill="var(--bv-bad)" />
-   <text x="36" y="74" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">1</text>
-   <text x="192" y="97" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="700">books · products 261만 행부터 전체 조인</text>
+   <text x="102" y="44" fill="var(--bv-ink)" font-size="13" font-weight="700">세 테이블을 한 번에 합쳐 정렬</text>
+   <rect x="36" y="70" width="312" height="76" rx="10" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <circle cx="48" cy="70" r="12" fill="var(--bv-node)" stroke="var(--bv-border-strong)" stroke-width="1.5" />
+   <text x="48" y="74" text-anchor="middle" fill="var(--bv-ink)" font-size="11" font-weight="700">1</text>
+   <text x="192" y="97" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">books · products 261만 행부터 전체 조인</text>
    <text x="192" y="118" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">옵티마이저가 정렬 인덱스를 출발점으로 쓰지 않음</text>
-   <text x="192" y="135" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">화면엔 21개만 필요한데 수백만 행을 먼저 결합</text>
-   <line x1="192" y1="150" x2="192" y2="172" stroke="var(--bv-bad)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
-   <rect x="36" y="176" width="312" height="76" rx="10" fill="var(--bv-node)" stroke="var(--bv-bad-border)" />
-   <circle cx="36" cy="176" r="11" fill="var(--bv-bad)" />
-   <text x="36" y="180" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">2</text>
-   <text x="192" y="203" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="700">임시 공간 전체 줄 세우기 후 LIMIT 21</text>
+   <text x="192" y="135" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">화면에는 21개만 필요한데 전체 후보를 먼저 결합</text>
+   <line x1="192" y1="150" x2="192" y2="172" stroke="var(--bv-bad)" stroke-width="1.75" stroke-dasharray="2 4" stroke-linecap="round" />
+   <rect x="36" y="176" width="312" height="76" rx="10" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+   <circle cx="48" cy="176" r="12" fill="var(--bv-node)" stroke="var(--bv-bad-border)" stroke-width="1.5" />
+   <text x="48" y="180" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11" font-weight="700">2</text>
+   <text x="192" y="203" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12.5" font-weight="700">임시 공간 전체 정렬(filesort) 후 LIMIT 21</text>
    <text x="192" y="224" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">끝까지 정렬한 뒤에야 맨 앞 21개를 잘라 냄</text>
    <text x="192" y="241" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="10.5">순수 랭킹 SQL 실행 13,282ms</text>
    <text x="36" y="302" fill="var(--bv-bad-ink)" font-size="24" font-weight="700">11.37초</text>
@@ -77,28 +77,28 @@ SQL의 `FROM` 절 맨 앞에 스냅샷 테이블을 적고 정렬 인덱스를 �
    <rect x="392" y="12" width="352" height="314" rx="14" fill="var(--bv-group)" stroke="var(--bv-border)" />
    <rect x="408" y="28" width="62" height="22" rx="6" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
    <text x="439" y="43" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11" font-weight="700">TO-BE</text>
-   <text x="480" y="44" fill="var(--bv-ink)" font-size="13" font-weight="700">역할을 쪼갠 2단계 조회</text>
+   <text x="482" y="44" fill="var(--bv-ink)" font-size="13" font-weight="700">역할을 나눈 2단계 분리 조회</text>
    <rect x="412" y="70" width="312" height="76" rx="10" fill="var(--bv-good-tint)" stroke="var(--bv-good-border)" />
-   <circle cx="412" cy="70" r="11" fill="var(--bv-good)" />
-   <text x="412" y="74" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">1</text>
+   <circle cx="424" cy="70" r="12" fill="var(--bv-node)" stroke="var(--bv-good-border)" stroke-width="1.5" />
+   <text x="424" y="74" text-anchor="middle" fill="var(--bv-good-ink)" font-size="11" font-weight="700">1</text>
    <text x="568" y="97" text-anchor="middle" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">스냅샷 정렬 인덱스에서 21개 번호만 확정</text>
    <text x="568" y="118" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">이미 정렬된 인덱스를 위에서부터 차례로 스캔</text>
    <text x="568" y="135" text-anchor="middle" fill="var(--bv-good-ink)" font-size="10.5">21개가 채워지면 즉시 종료 (순수 SQL 0.363ms)</text>
-   <line x1="568" y1="150" x2="568" y2="172" stroke="var(--bv-good)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" />
-   <rect x="412" y="176" width="312" height="76" rx="10" fill="var(--bv-node)" stroke="var(--bv-good-border)" />
-   <circle cx="412" cy="176" r="11" fill="var(--bv-good)" />
-   <text x="412" y="180" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">2</text>
-   <text x="568" y="203" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="700">확정된 21개 ID로만 상품·도서·재고 조회</text>
+   <line x1="568" y1="150" x2="568" y2="172" stroke="var(--bv-muted)" stroke-width="1.75" stroke-dasharray="2 4" stroke-linecap="round" />
+   <rect x="412" y="176" width="312" height="76" rx="10" fill="var(--bv-node)" stroke="var(--bv-border-strong)" />
+   <circle cx="424" cy="176" r="12" fill="var(--bv-node)" stroke="var(--bv-border-strong)" stroke-width="1.5" />
+   <text x="424" y="180" text-anchor="middle" fill="var(--bv-ink)" font-size="11" font-weight="700">2</text>
+   <text x="568" y="203" text-anchor="middle" fill="var(--bv-ink)" font-size="12.5" font-weight="600">확정된 21개 ID로만 상품·도서·재고 조회</text>
    <text x="568" y="224" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5">기본키(IN 21건)로 필요한 상세 정보만 조회</text>
    <text x="568" y="241" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">메모리에서 원래 인기순으로 조립</text>
    <text x="412" y="302" fill="var(--bv-good-ink)" font-size="24" font-weight="700">143.94ms</text>
-   <text x="542" y="300" fill="var(--bv-good-ink)" font-size="12" font-weight="600">약 79배 단축 (-98.7%)</text>
+   <text x="542" y="300" fill="var(--bv-muted)" font-size="12" font-weight="600">약 79배 단축 (-98.7%)</text>
   </svg>
 </figure>
 
-기존 단일 쿼리에서는 옵티마이저가 261만 행을 먼저 조인해 두고(①), 임시 공간에서 전체 정렬을 마친 뒤에야 21개를 잘라 냈습니다(②). 반면 바뀐 구조에서는 1단계 쿼리가 `product_popularity_snapshots`만을 기준으로 이미 정렬된 인덱스를 위에서부터 스캔하며 조건을 만족하는 **상위 21개의 상품 ID와 인기 지표**만 확정하고 즉시 멈춥니다(①). 이어서 2단계 쿼리가 확정된 최대 21개의 ID(`WHERE product.id IN (...)`)로만 상품·도서·재고 엔티티를 조회해 메모리에서 원래 순서대로 조립합니다(②).
+기존 단일 쿼리에서는 옵티마이저가 261만 행을 먼저 조인해 두고(①), 임시 공간에서 전체 정렬을 마친 뒤에야 21개를 잘라 냈습니다(②). 반면 바뀐 구조에서는 1단계 쿼리가 `product_popularity_snapshots`만을 기준으로 이미 정렬된 인덱스를 위에서부터 스캔하며 활성 상품 조건(스칼라 서브쿼리)을 만족하는 **상위 21개의 상품 ID와 인기 지표**만 확정하고 즉시 멈춥니다(①). 이어서 2단계 쿼리가 확정된 최대 21개의 ID(`WHERE product.id IN (...)`)로만 상품·도서·재고 엔티티를 한 번에 조회해 메모리에서 원래 순서대로 조립합니다(②).
 
-아래 시뮬레이터에서 두 실행 계획을 직접 전환해 스캔 행 수와 응답 속도의 차이를 확인해 볼 수 있습니다.
+아래 시뮬레이터에서 두 실행 계획을 전환해 읽는 행 수와 응답 시간의 차이를 비교해 볼 수 있습니다.
 
 <PopularityQuerySimulator client:visible />
 
@@ -121,58 +121,63 @@ private List<ProductListItem> findByPopularity(
     if (ranked.isEmpty()) {
         return List.of();
     }
-    final var ids = ranked.stream().map(tuple -> tuple.get(snapshot.productId)).toList();
+    final var ids = ranked.stream().map((final var tuple) -> tuple.get(snapshot.productId)).toList();
     final var products = queryFactory.selectFrom(product).join(product.book, book).fetchJoin().leftJoin(product.inventory).fetchJoin()
-        .where(product.id.in(ids)).fetch().stream().collect(Collectors.toMap(item -> item.id(), Function.identity()));
-    return ranked.stream().map(tuple -> new ProductListItem(products.get(tuple.get(snapshot.productId)),
+        .where(product.id.in(ids)).fetch().stream().collect(Collectors.toMap((final var item) -> item.id(), Function.identity()));
+    return ranked.stream().map((final var tuple) -> new ProductListItem(products.get(tuple.get(snapshot.productId)),
         tuple.get(snapshot.salesQuantity), tuple.get(snapshot.reviewCount), tuple.get(snapshot.reviewRate))).toList();
 }
 ```
 
+쿼리 호출 횟수는 한 번에서 두 번으로 늘어났지만, 읽어야 하는 행 수가 수백만 행에서 수십 행으로 줄어들면서 전체 응답 시간은 크게 단축되었습니다. 페이지 번호 대신 직전 페이지 마지막 상품의 정렬 값 이후부터 이어서 읽는 **커서 기반 페이지네이션**과 출간일 범위 필터, 그리고 상품 26만 1천 개가 속한 대형 카테고리 조건까지 함께 측정한 결과는 다음과 같습니다.
+
 <figure class="bv-figure">
   <div class="bv-header">
-   <p class="bv-title">261만 행 인기순 목록 조회 응답 시간 Before / After</p>
-   <p class="bv-subtitle">로컬 MySQL 8.4.8 (InnoDB buffer pool 512MiB) · 3회 실행 중앙값 (ms, 낮을수록 좋음)</p>
+   <p class="bv-title">261만 행 인기순 목록 시나리오별 응답 시간 비교</p>
+   <p class="bv-subtitle">로컬 MySQL 8.4.8 (InnoDB buffer pool 512MiB) · 1·2단계 두 SQL 호출을 모두 포함한 3회 실행 중앙값 (ms)</p>
   </div>
-  <svg class="bv-svg" viewBox="0 0 760 278" role="img" aria-label="261만 행 인기순 상품 목록 조회에서 첫 페이지는 11,366ms에서 143.94ms로, 커서 다음 페이지는 11,881ms에서 140.43ms로, 출간일 범위는 7,295ms에서 129.07ms로 단축된 막대 비교 차트">
-   <rect x="520" y="8" width="12" height="12" rx="3" fill="var(--bv-muted)" opacity="0.4" />
-   <text x="538" y="18" fill="var(--bv-muted)" font-size="12">Before (전체 조인·filesort)</text>
-   <rect x="520" y="28" width="12" height="12" rx="3" fill="var(--bv-good)" />
-   <text x="538" y="38" fill="var(--bv-muted)" font-size="12">After (스냅샷 2단계 조회)</text>
-   <text x="20" y="76" fill="var(--bv-ink)" font-size="13" font-weight="600">첫 페이지</text>
-   <rect x="140" y="58" width="460" height="22" rx="6" fill="var(--bv-muted)" opacity="0.32" />
-   <text x="610" y="74" fill="var(--bv-muted)" font-size="12.5" font-weight="600">11,366.03 ms</text>
-   <rect x="140" y="86" width="10" height="22" rx="4" fill="var(--bv-good)" />
-   <text x="160" y="102" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">143.94 ms (-98.7% · 약 79배 단축)</text>
-   <line x1="20" y1="124" x2="740" y2="124" stroke="var(--bv-grid)" stroke-width="1" />
-   <text x="20" y="156" fill="var(--bv-ink)" font-size="13" font-weight="600">커서 다음 페이지</text>
-   <rect x="140" y="138" width="480" height="22" rx="6" fill="var(--bv-muted)" opacity="0.32" />
-   <text x="630" y="154" fill="var(--bv-muted)" font-size="12.5" font-weight="600">11,881.29 ms</text>
-   <rect x="140" y="166" width="10" height="22" rx="4" fill="var(--bv-good)" />
-   <text x="160" y="182" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">140.43 ms (-98.8% · 약 85배 단축)</text>
-   <line x1="20" y1="204" x2="740" y2="204" stroke="var(--bv-grid)" stroke-width="1" />
-   <text x="20" y="236" fill="var(--bv-ink)" font-size="13" font-weight="600">출간일 범위</text>
-   <rect x="140" y="218" width="295" height="22" rx="6" fill="var(--bv-muted)" opacity="0.32" />
-   <text x="445" y="234" fill="var(--bv-muted)" font-size="12.5" font-weight="600">7,295.59 ms</text>
-   <rect x="140" y="246" width="10" height="22" rx="4" fill="var(--bv-good)" />
-   <text x="160" y="262" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">129.07 ms (-98.2% · 약 57배 단축)</text>
+  <svg class="bv-svg" viewBox="0 0 760 318" role="img" aria-label="261만 행 인기순 상품 목록 조회에서 첫 페이지는 11,366.03ms에서 143.94ms로, 커서 다음 페이지는 11,881.29ms에서 140.43ms로, 출간일 범위는 7,295.59ms에서 129.07ms로 단축되었고, 26.1만 건 대형 카테고리는 후보 정렬이 유지되어 1,494.37ms에서 1,522.82ms로 측정된 비교 차트">
+   <text x="18" y="34" fill="var(--bv-ink)" font-size="13" font-weight="600">첫 페이지</text>
+   <rect x="148" y="16" width="383" height="22" rx="6" fill="var(--bv-muted)" opacity="0.28" />
+   <text x="541" y="32" fill="var(--bv-muted)" font-size="12" font-weight="600">11,366.03 ms · 기존 단일 조인</text>
+   <rect x="148" y="44" width="10" height="22" rx="4" fill="var(--bv-good)" />
+   <text x="168" y="60" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">143.94 ms · 2단계 분리 조회 (-98.7%, 약 79배 단축)</text>
+   <line x1="18" y1="80" x2="742" y2="80" stroke="var(--bv-grid)" stroke-width="1" />
+   <text x="18" y="114" fill="var(--bv-ink)" font-size="13" font-weight="600">커서 다음 페이지</text>
+   <rect x="148" y="96" width="400" height="22" rx="6" fill="var(--bv-muted)" opacity="0.28" />
+   <text x="558" y="112" fill="var(--bv-muted)" font-size="12" font-weight="600">11,881.29 ms</text>
+   <rect x="148" y="124" width="10" height="22" rx="4" fill="var(--bv-good)" />
+   <text x="168" y="140" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">140.43 ms (-98.8%, 약 85배 단축)</text>
+   <line x1="18" y1="160" x2="742" y2="160" stroke="var(--bv-grid)" stroke-width="1" />
+   <text x="18" y="194" fill="var(--bv-ink)" font-size="13" font-weight="600">출간일 범위 필터</text>
+   <rect x="148" y="176" width="246" height="22" rx="6" fill="var(--bv-muted)" opacity="0.28" />
+   <text x="404" y="192" fill="var(--bv-muted)" font-size="12" font-weight="600">7,295.59 ms</text>
+   <rect x="148" y="204" width="10" height="22" rx="4" fill="var(--bv-good)" />
+   <text x="168" y="220" fill="var(--bv-good-ink)" font-size="12.5" font-weight="700">129.07 ms (-98.2%, 약 57배 단축)</text>
+   <line x1="18" y1="240" x2="742" y2="240" stroke="var(--bv-grid)" stroke-width="1" />
+   <text x="18" y="268" fill="var(--bv-ink)" font-size="13" font-weight="600">대형 카테고리</text>
+   <text x="18" y="286" fill="var(--bv-muted)" font-size="11">(26.1만 건 필터)</text>
+   <rect x="148" y="256" width="51" height="22" rx="6" fill="var(--bv-muted)" opacity="0.28" />
+   <text x="209" y="272" fill="var(--bv-muted)" font-size="12" font-weight="600">1,494.37 ms</text>
+   <rect x="148" y="284" width="52" height="22" rx="4" fill="var(--bv-node)" stroke="var(--bv-border-strong)" stroke-width="1.5" />
+   <text x="210" y="300" fill="var(--bv-ink)" font-size="12" font-weight="600">1,522.82 ms · 카테고리 후보 정렬 유지 (강제 힌트 제외)</text>
   </svg>
-  <div class="bv-banner bv-banner--good">EXPLAIN ANALYZE 순수 DB 랭킹 SQL · 첫 페이지 13,282ms → 0.363ms · 다음 페이지 13,765ms → 0.832ms</div>
+  <p class="bv-caption">EXPLAIN ANALYZE 기준 순수 1단계 DB 랭킹 SQL 실행 시간은 첫 페이지 13,282ms → 0.363ms, 커서 다음 페이지 13,765ms → 0.832ms입니다.</p>
 </figure>
 
-쿼리를 분리하자 261만 행 `filesort`가 스냅샷 인덱스 21행 스캔으로 바뀌면서 첫 페이지 응답 시간은 **11,366ms에서 143.94ms(-98.7%)**로, 커서 다음 페이지는 **11,881ms에서 140.43ms**로 단축되었습니다. `EXPLAIN ANALYZE` 기준 1단계 랭킹 SQL 자체의 실행 시간은 **13,282ms에서 0.363ms**로 줄어들었습니다.
+261만 행 `filesort`가 스냅샷 인덱스 21행 스캔으로 바뀌면서 첫 페이지는 **11,366.03ms에서 143.94ms(-98.7%)**로, 커서 다음 페이지는 **11,881.29ms에서 140.43ms**로 단축되었습니다(중앙값에는 두 번의 SQL 호출과 로컬 컨테이너 클라이언트 실행 비용이 함께 포함되어 있으며, 순수 1단계 랭킹 SQL 자체는 `0.363ms`에 끝납니다).
 
-물론 모든 필터 조건에서 동일하게 빨라지는 것은 아닙니다. 상품 26만 개가 속한 대형 카테고리로 필터링할 때는 옵티마이저가 카테고리 인덱스로 후보를 먼저 좁힌 뒤 정렬을 수행해 약 1.5초가 소요되었습니다. 이때 스냅샷 정렬 인덱스를 강제하도록 `FORCE INDEX` 힌트를 넣을 수도 있었지만 의도적으로 제외했습니다. 상품이 26개뿐인 희소 카테고리에서까지 인기순 인덱스를 강제로 타게 만들면 26행만 읽으면 끝날 쿼리가 수백만 행을 역으로 훑는 부작용이 발생하기 때문입니다. 또한 전체 건수(`COUNT(*)`)를 매번 계산해야 하는 페이지 번호 방식이나, 키워드 검색처럼 대부분의 행이 걸러지는 조건에서는 1단계에서 상위 21개만 먼저 확정할 수 없으므로 이 2단계 조회 패턴은 적합하지 않습니다.
+차트의 마지막 줄에서 보듯 모든 필터 조건에서 동일하게 빨라지는 것은 아닙니다. 상품 26만 1천 개가 속한 대형 카테고리로 조회할 때는 옵티마이저가 카테고리 인덱스로 후보를 먼저 추린 뒤 정렬을 수행해 약 1.5초가 그대로 유지되었습니다. 이때 스냅샷 정렬 인덱스를 무조건 타도록 `FORCE INDEX` 힌트를 넣을 수도 있었지만 의도적으로 제외했습니다. 상품이 26개뿐인 희소 카테고리(순수 DB 실행 1ms 미만)에서까지 인기순 인덱스를 강제로 훑게 만들면, 26행만 읽으면 끝날 쿼리가 조건에 맞는 21개를 채울 때까지 수백만 행을 위에서부터 뒤지는 역효과가 나기 때문입니다. 마찬가지로 전체 건수(`COUNT(*)`)를 매번 세어야 하는 페이지 번호 방식이나, 키워드 검색처럼 대부분의 행이 걸러지는 조건에서는 1단계에서 상위 21개만 먼저 확정하기 어려우므로 이 2단계 분리 조회가 맞지 않습니다.
 
-쿼리 자체의 성능은 확보되었지만, 이어서 인기순 정렬 기준을 판매량·상품 ID 2개에서 리뷰 수와 평점까지 포함한 4개 지표로 확장할 때 무중단 배포 경계의 문제를 함께 다루어야 했습니다.
+쿼리 자체의 병목은 해소되었지만, 이어서 인기순 정렬 기준을 `판매량 · 상품 ID` 2개에서 리뷰 수와 평균 평점까지 포함한 4개 지표로 확장할 때 다중 인스턴스 배포 경계의 문제를 함께 풀어야 했습니다.
 
-## 구버전 서버의 인덱스를 빼앗지 않기
+## 무중단 배포 중에는 두 인덱스를 함께 둔다
 
-인기순의 요구사항은 `판매 수량 → 활성 리뷰 수 → 평균 평점 → 상품 ID` 내림차순이었습니다. 인덱스를 2개 컬럼에서 4개 컬럼으로 변경할 때 흔히 마이그레이션 파일 하나에 `DROP INDEX`와 `ADD INDEX`를 함께 작성하곤 합니다.
+인기순의 전체 정렬 규칙은 `판매 수량 → 활성 리뷰 수 → 평균 평점 → 상품 ID` 내림차순입니다. 정렬 인덱스를 2개 컬럼에서 4개 컬럼으로 바꿀 때 흔히 마이그레이션 파일 하나에 `DROP INDEX`와 `ADD INDEX`를 한꺼번에 작성하기 쉽습니다.
 
-하지만 무중단 롤링 배포 환경에서 이 순서는 장애로 이어집니다. 데이터베이스 마이그레이션은 새 애플리케이션 컨테이너들이 모두 기동되기 전에 먼저 실행됩니다. 기존 2키 인덱스를 삭제하는 순간 아직 트래픽을 처리하고 있는 **구버전 애플리케이션 인스턴스**가 2키 정렬 쿼리를 실행하면, 타던 인덱스가 사라져 롤링 배포가 끝날 때까지 다시 261만 행 풀스캔이 발생합니다.
+하지만 다중 인스턴스를 순차적으로 교체하는 무중단 롤링 배포 환경에서 이 순서는 곧바로 장애를 만듭니다. 데이터베이스 마이그레이션은 신버전 인스턴스가 모두 기동되기 전에 먼저 실행되기 때문입니다. 기존 2키 인덱스를 지우는 순간 아직 요청을 받고 있는 **구버전 인스턴스**가 2키 정렬 쿼리를 실행하면, 타던 인덱스가 사라져 배포가 끝날 때까지 다시 수백만 행 풀스캔과 `filesort`가 발생합니다.
 
-이를 방지하기 위해 기존 인덱스는 그대로 유지한 상태에서, 테이블 본체를 다시 읽지 않고 인덱스만으로 4개 지표를 모두 가져올 수 있는 **새 커버링 인덱스**를 별도 이름으로 먼저 추가했습니다.
+이를 막기 위해 기존 2키 인덱스(`idx_product_popularity_snapshots_order`)는 그대로 남겨 둔 채, 테이블 본체를 다시 읽지 않고 인덱스만으로 4개 지표를 모두 가져오는 **4키 커버링 인덱스(Covering Index)**를 별도 이름으로 추가해 두 인덱스가 공존하도록 구성했습니다.
 
 ```sql
 ALTER TABLE product_popularity_snapshots
@@ -184,24 +189,69 @@ ALTER TABLE product_popularity_snapshots
     );
 ```
 
-두 인덱스가 공존하는 상태에서 검증해 보니 별도의 힌트 없이도 구버전 쿼리는 기존 2키 인덱스를, 신버전 쿼리는 새 4키 커버링 인덱스를 각각 선택해 0.1ms대로 실행되었습니다. 구버전 인스턴스가 모두 종료되고 롤백 대비 기간이 지난 뒤에야 기존 인덱스를 정리했습니다. 아울러 배포 전환 시점에 클라이언트가 구버전 2키 커서를 들고 다음 페이지를 요청하면 어긋난 목록을 내려주는 대신 `HTTP 400`으로 명확히 거절해 첫 페이지부터 다시 조회하도록 처리했습니다.
+26만 1천 행 검증 환경에 두 인덱스를 함께 띄워 확인해 보니 별도의 인덱스 힌트 없이도 구버전 2키 쿼리는 기존 인덱스를(첫 페이지 `0.123ms`), 신버전 4키 쿼리는 새 커버링 인덱스를(첫 페이지 `0.117ms`) 각각 선택해 21행만 읽고 종료되었습니다. 물론 두 보조 인덱스를 함께 유지하는 동안에는 매시간 스냅샷을 `DELETE` 후 `INSERT SELECT`로 다시 적재할 때 인덱스 두 개를 모두 갱신하는 쓰기 비용이 추가되므로, 구버전 인스턴스가 완전히 내려가고 롤백 대비 기간이 끝난 뒤 후속 단계로 기존 인덱스를 분리 제거하도록 설계했습니다(초당 수천 건씩 쓰기가 몰리는 핫 테이블이라면 인덱스 공존 자체가 쓰기 병목이 될 수 있어 공존 기간을 짧게 가져가야 합니다). 아울러 배포 전환 시점에 클라이언트가 구버전 2키 커서 토큰을 들고 다음 페이지를 요청하면 어긋난 순서를 임의로 이어 붙이는 대신 `HTTP 400`으로 명확히 거절해 첫 페이지부터 새 기준으로 다시 조회하도록 맞췄습니다.
 
-## 낡은 조회가 새 캐시를 덮어쓸 때
+## Redis 세대 키로 캐시 덮어쓰기 막기
 
-단건 랭킹 쿼리가 1ms 미만으로 줄어들었더라도, 가장 많은 사용자가 동일한 결과를 반복 조회하는 **인기순 첫 페이지**(커서 없음, 출간일 필터 없음)는 대표적인 핫 패스입니다. 인기순 스냅샷 자체가 한 시간 주기로 갱신되는 데이터(261만 행 갱신 배치 약 25초 소요, 신규 등록 도서는 최신순에는 즉시 노출되고 인기순에는 다음 갱신 주기부터 반영)이므로 매 요청마다 MySQL을 조회할 필요가 없었습니다. 그래서 첫 페이지 구간에 TTL 1시간의 Redis 캐시를 두고, 캐시 만료 순간 동시에 몰리는 요청은 프로세스 내 3초 Single-Flight로 묶어 DB 조회가 한 번만 나가도록 구성했습니다.
+단건 랭킹 쿼리가 1ms 미만으로 줄어들었더라도, 가장 많은 사용자가 같은 화면을 반복해서 여는 **인기순 첫 페이지**(커서 없음, 출간일 필터 없음)는 대표적인 집중 조회 경로입니다. 인기순 스냅샷 자체가 매시간 한 번 갱신되는 데이터(261만 행 재적재 약 25초 소요, 신규 등록 도서는 최신순에는 즉시 노출되고 인기순에는 다음 갱신 주기부터 반영)이므로 매 요청마다 MySQL을 거칠 이유가 없었습니다.
 
-여기서 한 단계 더 막아야 했던 문제는 **캐시 무효화와 지연된 조회가 엇갈리는 경쟁 조건**이었습니다.
+그래서 전체 또는 카테고리별 인기순 첫 페이지에 유효기간(TTL) 1시간의 Redis 캐시를 두었습니다. 동시에 두 가지 보호 장치를 함께 결합했습니다. 첫째는 캐시가 비어 있는 순간 한 인스턴스에 동시에 몰린 동일 요청 중 하나만 DB를 조회하고 나머지는 그 결과를 최대 3초 동안 기다려 함께 받아 가는 **Single-Flight**입니다. 둘째는 카테고리·페이지 크기별 캐시 키를 일일이 찾아 지우는 대신, 현재 유효한 캐시 버전 번호 하나를 별도 키로 관리하며 읽고 쓸 때마다 대조하는 **세대 키(Generation Key)**입니다.
 
-1. 스냅샷 갱신 직전, 캐시가 비어 있던 시점에 요청 A가 DB에서 구버전 랭킹을 조회합니다.
-2. 바로 직후 스냅샷 갱신 배치가 새 데이터를 커밋하고 Redis 캐시를 삭제합니다.
-3. 스레드 스케줄링이 잠시 밀렸던 요청 A가 뒤늦게 방금 읽었던 **구버전 랭킹을 Redis에 다시 저장**해 버립니다.
+세대 키가 필요한 이유는 단순히 무효화가 편해서만이 아니라, **스냅샷 갱신과 지연된 DB 조회가 엇갈릴 때 이전 결과가 새 캐시를 덮어쓰는 경쟁 조건**을 막아야 하기 때문입니다.
 
-이 순서 역전을 막기 위해 캐시 본체 옆에 **세대 키(Generation Key)**를 두고, 조회와 저장을 Lua 스크립트로 원자적으로 묶었습니다. 요청 A는 DB를 읽기 전에 현재 세대 값을 먼저 확인하고, DB 조회 후 캐시에 저장할 때 Lua 스크립트 안에서 세대 키가 여전히 동일한지 대조합니다. 그사이 스냅샷이 갱신되었거나 관리자가 상품을 비활성화해 세대 키가 변경되었다면, 요청 A가 가져온 이전 결과는 캐시에 저장되지 않고 버려집니다. Redis 장애나 역직렬화 오류가 발생하더라도 경고 로그만 남기고 즉시 2단계 DB 조회로 폴백하므로 서비스는 중단 없이 유지됩니다.
+<figure class="bv-figure">
+  <div class="bv-header">
+   <p class="bv-title">Redis 세대 키(Generation Key) 기반 단일 무효화와 지연 조회 덮어쓰기 차단</p>
+   <p class="bv-subtitle">개별 목록 키를 순회 삭제하지 않고 세대 키 1개만 지우며, Lua 스크립트로 세대 일치 여부를 검증해 역전 저장을 막습니다.</p>
+  </div>
+  <svg class="bv-svg" viewBox="0 0 760 346" role="img" aria-label="1번 지연된 조회 요청 A가 Redis LOOKUP Lua로 세대 v1을 확인한 뒤 DB를 조회하는 사이 스냅샷 갱신이나 상품 비활성화가 세대 키 1개만 삭제해 전체 캐시를 무효화하고, 2번 뒤늦게 도착한 요청 A의 STORE Lua는 세대 키 불일치를 감지해 이전 세대 결과 저장을 거절하는 시퀀스 다이어그램">
+   <rect x="34" y="14" width="192" height="44" rx="10" fill="var(--bv-node)" stroke="var(--bv-border-strong)" />
+   <text x="130" y="33" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="700">지연된 조회 요청 A</text>
+   <text x="130" y="49" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">캐시 미스 후 DB 조회</text>
+   <rect x="284" y="14" width="192" height="44" rx="10" fill="var(--bv-node)" stroke="var(--bv-border-strong)" />
+   <text x="380" y="33" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="700">Redis (Lua · 세대 키)</text>
+   <text x="380" y="49" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">목록 캐시 + 현재 세대 번호</text>
+   <rect x="534" y="14" width="192" height="44" rx="10" fill="var(--bv-node)" stroke="var(--bv-border-strong)" />
+   <text x="630" y="33" text-anchor="middle" fill="var(--bv-ink)" font-size="12" font-weight="700">스냅샷 갱신 · 비활성화</text>
+   <text x="630" y="49" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">DB 커밋 직후 무효화 호출</text>
+   <line x1="130" y1="58" x2="130" y2="286" stroke="var(--bv-border-strong)" stroke-width="1.5" stroke-dasharray="3 5" />
+   <line x1="380" y1="58" x2="380" y2="286" stroke="var(--bv-border-strong)" stroke-width="1.5" stroke-dasharray="3 5" />
+   <line x1="630" y1="58" x2="630" y2="286" stroke="var(--bv-border-strong)" stroke-width="1.5" stroke-dasharray="3 5" />
+   <rect x="152" y="72" width="208" height="44" rx="8" fill="var(--bv-node)" stroke="var(--bv-border)" />
+   <circle cx="152" cy="72" r="11" fill="var(--bv-node)" stroke="var(--bv-border-strong)" stroke-width="1.5" />
+   <text x="152" y="76" text-anchor="middle" fill="var(--bv-ink)" font-size="10.5" font-weight="700">1</text>
+   <text x="256" y="91" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="600">LOOKUP Lua · 세대 v1 확보</text>
+   <text x="256" y="107" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">캐시 미스 확인 후 DB 조회 시작</text>
+   <line x1="138" y1="124" x2="372" y2="124" stroke="var(--bv-muted)" stroke-width="1.75" stroke-dasharray="2 4" stroke-linecap="round" />
+   <rect x="44" y="142" width="172" height="46" rx="8" fill="var(--bv-group)" stroke="var(--bv-border)" />
+   <text x="130" y="161" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="600">MySQL 2단계 조회 수행</text>
+   <text x="130" y="178" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">구버전 순위 읽은 뒤 스레드 지연</text>
+   <rect x="400" y="138" width="210" height="46" rx="8" fill="var(--bv-node)" stroke="var(--bv-border-strong)" />
+   <text x="505" y="157" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="600">커밋 후 세대 키 1개만 삭제</text>
+   <text x="505" y="174" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">전체 카테고리 첫 페이지 즉시 무효화</text>
+   <line x1="622" y1="192" x2="388" y2="192" stroke="var(--bv-muted)" stroke-width="1.75" stroke-dasharray="2 4" stroke-linecap="round" />
+   <line x1="138" y1="242" x2="256" y2="242" stroke="var(--bv-bad)" stroke-width="1.75" stroke-dasharray="2 4" stroke-linecap="round" />
+   <text x="197" y="233" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="10.5" font-weight="600">STORE Lua (v1)</text>
+   <rect x="264" y="214" width="252" height="58" rx="10" fill="var(--bv-bad-tint)" stroke="var(--bv-bad-border)" />
+   <circle cx="276" cy="214" r="12" fill="var(--bv-node)" stroke="var(--bv-bad-border)" stroke-width="1.5" />
+   <text x="276" y="218" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="11" font-weight="700">2</text>
+   <text x="390" y="238" text-anchor="middle" fill="var(--bv-bad-ink)" font-size="12" font-weight="700">세대 키 불일치 → 저장 거절 (return 0)</text>
+   <text x="390" y="257" text-anchor="middle" fill="var(--bv-muted)" font-size="10.5">이전 세대 결과가 새 캐시를 덮어쓰지 못함</text>
+   <rect x="24" y="296" width="712" height="38" rx="10" fill="var(--bv-group)" stroke="var(--bv-border)" />
+   <text x="380" y="319" text-anchor="middle" fill="var(--bv-muted)" font-size="11.5" font-weight="600">SCAN 없이 세대 키 1개 삭제로 모든 첫 페이지 캐시를 비우고, 갱신 직전에 출발한 조회의 역전 저장을 원자적으로 차단합니다</text>
+  </svg>
+</figure>
+
+동작 흐름을 따라가 보면 여러 Redis 명령을 중간 끼어들기 없이 한 번에 실행하는 **Lua 스크립트** 두 개가 짝을 이룹니다. 캐시에 저장되는 모든 목록 문자열 맨 앞에는 당시의 세대 번호(`세대값\nJSON`)가 함께 붙어 있습니다. 조회 요청 A는 DB를 읽기 전에 먼저 `LOOKUP` Lua 스크립트를 실행해 현재 세대 번호(`v1`)를 받아 오고, 세대 번호가 일치하는 캐시가 없을 때만 DB 조회를 시작합니다(①).
+
+만약 요청 A가 MySQL에서 이전 순위를 읽고 잠시 지연되는 사이 스냅샷 갱신 배치나 관리자의 상품 비활성화가 커밋되면, 무효화 로직(`RedisProductCacheInvalidator`)은 카테고리별 목록 키를 순회(`SCAN`)하지 않고 **단일 세대 키(`product-popularity-list-generation:{product-popularity}`) 하나만 삭제**합니다. 세대 키가 지워지면 기존에 남아 있던 모든 카테고리·페이지 크기 캐시는 다음 `LOOKUP`에서 세대 번호 불일치로 즉시 미스 처리되고, 뒤늦게 돌아온 요청 A가 `STORE` Lua 스크립트로 저장을 시도하더라도 Redis의 현재 세대 키가 `v1`과 일치하지 않아 저장이 거절(`return 0`)됩니다(②). 목록 키와 세대 키 모두 동일한 해시 태그(`{product-popularity}`)를 공유하므로 Redis 클러스터 환경에서도 단일 슬롯 안에서 원자적으로 실행되며, Redis 장애나 역직렬화 오류가 나더라도 경고 로그만 남기고 즉시 2단계 DB 조회로 폴백해 목록 응답은 중단되지 않습니다.
+
+물론 이 캐시 구조에도 분명한 경계가 있습니다. Single-Flight는 각 인스턴스 내부 메모리 맵 단위로 동작하므로 다중 인스턴스 환경에서 캐시가 만료되는 순간에는 인스턴스 수만큼 DB 조회가 발생할 수 있고, 상품 한 개만 비활성화해도 단일 세대 키가 지워져 전체 카테고리의 첫 페이지 캐시가 한꺼번에 비워집니다. 우리 서비스에서는 관리자 비활성화 빈도가 낮고 DB 원본 쿼리 자체가 이미 140ms대로 줄어 있어 단순하고 확실한 단일 세대 키 무효화를 택했지만, 상품 노출 상태가 초당 수십 번씩 바뀌는 서비스라면 세대 키가 쉴 새 없이 초기화되어 캐시 적중률이 무너지므로 이 방식은 적합하지 않습니다.
 
 ## 마치며
 
-돌이켜보면 쿼리 최적화는 느린 컬럼에 인덱스 하나를 추가하는 작업만으로 끝나지 않는 경우가 많습니다. 스냅샷 테이블을 미리 만들어 두고 새 인덱스까지 걸었는데도 `11.87초`가 그대로 유지되었던 것처럼, 옵티마이저가 실제로 어느 테이블을 출발점으로 삼아 몇 행을 읽고 있는지 실행 계획을 직접 확인하지 않으면 예상과 다른 결과가 나오기 쉽습니다.
+돌이켜보면 대용량 목록 조회 최적화는 느린 컬럼에 인덱스 하나를 추가하거나 앞단에 캐시를 얹는 작업만으로 끝나지 않는 경우가 많습니다. 스냅샷 테이블을 미리 만들어 두고 정렬 기준에 맞춘 인덱스까지 걸었는데도 `11.87초`가 그대로 유지되었던 것처럼, 옵티마이저가 실제로 어느 테이블을 출발점으로 삼아 몇 행을 읽고 있는지 실행 계획을 직접 열어 보지 않으면 의도와 전혀 다른 경로로 쿼리가 실행되기 쉽습니다.
 
-목록 조회 지연이 발생했을 때 앞단에 캐시부터 얹기 전에 세 가지 질문을 먼저 확인해 볼 필요가 있습니다. 정렬이 수행되기 전에 실제로 몇 행이 읽히고 있는지, 인덱스를 변경할 때 배포 도중 살아 있는 구버전 서버의 실행 계획을 무너뜨리지는 않는지, 그리고 캐시를 적용했을 때 갱신 직전에 출발한 조회가 최신 캐시를 덮어쓰지는 않는지입니다.
+목록 조회 지연을 마주했을 때는 세 가지 질문을 순서대로 점검해 볼 필요가 있습니다. `LIMIT`으로 잘라 내기 전에 실제로 몇 행이 조인되고 정렬되는지, 인덱스를 바꿀 때 롤링 배포 도중 살아 있는 구버전 인스턴스의 실행 계획을 무너뜨리지는 않는지, 그리고 캐시를 둘 때 무효화 직전에 출발한 조회가 옛 결과를 다시 덮어쓰지는 않는지입니다.
 
-2단계 분리 조회로 데이터베이스의 기본 성능을 먼저 확보하고 인덱스 공존으로 배포 경계를 안전하게 넘은 뒤에야 캐시도 본래의 가속 역할을 안정적으로 수행할 수 있었습니다. 대용량 목록 정렬과 캐시 정합성을 고민하시는 분들께 이 과정이 참고가 되기를 바랍니다.
+2단계 분리 조회로 데이터베이스 자체의 기본 응답 속도를 먼저 확보하고 인덱스 공존으로 배포 경계를 안전하게 넘은 뒤에야, 앞단의 Redis 캐시도 장애 시 언제든 DB로 폴백할 수 있는 건강한 가속 계층이 될 수 있었습니다. 대용량 목록 정렬과 무중단 인덱스 전환, 캐시 무효화 정합성을 고민하시는 분들께 이 과정이 참고가 되기를 바랍니다.
