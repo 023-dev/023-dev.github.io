@@ -5,11 +5,11 @@ export type FaultMode = "zombie" | "implicitRelease";
 export default function NamedLockFaultMotion({ mode }: { mode: FaultMode }) {
 	const isZombie = mode === "zombie";
 	const pillTitle = isZombie
-		? "비정상 종료 시 좀비 커넥션 · Zombie Connection"
+		? "호스트 장애·네트워크 단절 · Zombie Connection"
 		: "세션 단절 시 암시적 잠금 해제 · Implicit Lock Release";
 
 	const bottomBannerText = isZombie
-		? "인스턴스는 강제 종료됐지만 MySQL에 좀비 세션이 남아 잠금이 고착되고, 정상 인스턴스의 실행까지 막힙니다"
+		? "인스턴스와 연결이 끊겼지만 MySQL에 좀비 세션이 남아 잠금이 고착되고, 정상 인스턴스의 실행까지 막힙니다"
 		: "인스턴스는 살아 있는데 유휴 DB 세션만 끊어지면서 잠금이 암시적으로 풀려, 두 인스턴스가 동시에 배치를 실행합니다";
 
 	return (
@@ -205,13 +205,13 @@ export default function NamedLockFaultMotion({ mode }: { mode: FaultMode }) {
 							strokeWidth="1.6"
 						/>
 						<text x="122" y="161" textAnchor="middle" fill="var(--bv-bad-ink)" fontSize="11.5" fontWeight="700">
-							2. OOM Kill · 호스트 장애
+							2. 호스트 장애 · 네트워크 단절
 						</text>
 						<text x="122" y="179" textAnchor="middle" fill="var(--bv-ink)" fontSize="10.5" fontWeight="600">
-							프로세스 즉시 소멸
+							연결 종료 신호 없음
 						</text>
 						<text x="122" y="196" textAnchor="middle" fill="var(--bv-bad-ink)" fontSize="10" fontWeight="600">
-							finally의 RELEASE_LOCK 미실행
+							RELEASE_LOCK 전달 실패
 						</text>
 
 						<line
