@@ -2,433 +2,896 @@ import React, { useEffect, useState } from "react";
 
 export type LockKind = "pessimistic" | "redis" | "named";
 
-interface StepSpec {
-	phase: string;
-	s1Pill: string;
-	s1Tone: "good" | "bad" | "neutral";
-	s1Title: string;
-	s1Desc: string;
-	midPill: string;
-	midTone: "good" | "bad" | "neutral";
-	midTitle: string;
-	midDesc: string;
-	s2Pill: string;
-	s2Tone: "good" | "bad" | "neutral";
-	s2Title: string;
-	s2Desc: string;
-	txPercent: number;
-	txBad: boolean;
-	connPercent: number;
-	connBad: boolean;
-	caption: string;
+interface DiagramSpec {
+	pillTitle: string;
+	verdictLabel: string;
+	verdictTone: "good" | "bad" | "neutral";
+	centerHeader: string;
+	centerSub: string;
+	stepsTotal: number;
+	stepCaptions: string[];
+	bottomBannerTone: "good" | "bad" | "neutral";
+	bottomBannerText: string;
 }
 
-const SPECS: Record<
-	LockKind,
-	{
-		title: string;
-		subtitle: string;
-		statLabel: string;
-		statValue: string;
-		statTone: "good" | "bad" | "neutral";
-		midName: string;
-		steps: [StepSpec, StepSpec, StepSpec];
-	}
-> = {
+const SPECS: Record<LockKind, DiagramSpec> = {
 	pessimistic: {
-		title: "비관적 락 (SELECT ... FOR UPDATE) 동작 흐름",
-		subtitle: "행 잠금이 트랜잭션 수명에 묶여 있어 외부 API를 호출하는 내내 트랜잭션과 커넥션을 닫지 못합니다.",
-		statLabel: "1차 검토 결과",
-		statValue: "제외 (장기 트랜잭션)",
-		statTone: "bad",
-		midName: "MySQL 데이터 행",
-		steps: [
-			{
-				phase: "1/3 · 트랜잭션 시작 및 행 배타 잠금",
-				s1Pill: "TX 열림",
-				s1Tone: "good",
-				s1Title: "FOR UPDATE 행 선점",
-				s1Desc: "배치 제어용 행을 잠그며 트랜잭션을 시작합니다.",
-				midPill: "Row Lock",
-				midTone: "good",
-				midTitle: "트랜잭션에 귀속된 잠금",
-				midDesc: "COMMIT 또는 ROLLBACK 시 즉시 잠금이 풀립니다.",
-				s2Pill: "대기",
-				s2Tone: "bad",
-				s2Title: "잠금 해제 대기 (Blocked)",
-				s2Desc: "같은 행에 접근하며 쿼리가 블로킹됩니다.",
-				txPercent: 100,
-				txBad: true,
-				connPercent: 100,
-				connBad: true,
-				caption: "1번 인스턴스가 행 잠금을 잡았지만, 잠금을 유지하려면 배치가 끝날 때까지 이 트랜잭션을 커밋할 수 없습니다.",
-			},
-			{
-				phase: "2/3 · 외부 도서 API 순차 호출 (트랜잭션 유지 강제)",
-				s1Pill: "장기 TX 지속",
-				s1Tone: "bad",
-				s1Title: "외부 HTTP 대기 중에도 TX 고정",
-				s1Desc: "도서 건별 커밋이 불가능해 하나의 거대한 TX로 묶입니다.",
-				midPill: "부하 누적",
-				midTone: "bad",
-				midTitle: "Undo 로그 · 커넥션 내내 점유",
-				midDesc: "네트워크 지연이 곧바로 DB 트랜잭션 길이로 전이됩니다.",
-				s2Pill: "타임아웃",
-				s2Tone: "bad",
-				s2Title: "Lock wait timeout 위험",
-				s2Desc: "대기 한도를 넘기며 불필요한 잠금 대기 예외가 발생합니다.",
-				txPercent: 100,
-				txBad: true,
-				connPercent: 100,
-				connBad: true,
-				caption: "외부 도서 서버 응답을 기다리는 시간 내내 DB 트랜잭션과 커넥션이 열린 채로 묶여 DB 전반에 부담을 줍니다.",
-			},
-			{
-				phase: "3/3 · 배치 종료 후 전체 커밋",
-				s1Pill: "COMMIT",
-				s1Tone: "neutral",
-				s1Title: "전체 작업 종료 후에야 해제",
-				s1Desc: "중간에 예외가 나면 앞서 처리한 도서까지 함께 롤백됩니다.",
-				midPill: "잠금 해제",
-				midTone: "neutral",
-				midTitle: "행 잠금 반납",
-				midDesc: "트랜잭션 종료와 함께 비로소 잠금이 풀립니다.",
-				s2Pill: "대기 해제",
-				s2Tone: "neutral",
-				s2Title: "뒤늦게 쿼리 진입",
-				s2Desc: "별도 완료 상태 확인이 없으면 연이어 실행될 여지가 남습니다.",
-				txPercent: 10,
-				txBad: false,
-				connPercent: 10,
-				connBad: false,
-				caption: "짧은 재고 차감에는 확실하지만, 외부 HTTP 호출이 반복되는 배치에는 맞지 않아 후보에서 제외했습니다.",
-			},
+		pillTitle: "비관적 락 · Pessimistic Locking",
+		verdictLabel: "1차 검토: 제외 (장기 트랜잭션)",
+		verdictTone: "bad",
+		centerHeader: "MySQL 데이터 행",
+		centerSub: "Row Lock (트랜잭션 귀속)",
+		stepsTotal: 4,
+		stepCaptions: [
+			"① 1번 인스턴스가 SELECT ... FOR UPDATE로 제어용 행을 잠그며 트랜잭션을 시작합니다.",
+			"② 2번 인스턴스도 같은 행에 접근하지만 이미 행이 잠겨 있어 쿼리가 블로킹 대기(WAIT)에 들어갑니다.",
+			"③ 1번이 외부 도서 API를 순차 호출합니다. 중간에 커밋하면 잠금이 풀리므로 배치 내내 트랜잭션을 닫지 못합니다.",
+			"④ 배치가 모두 끝나 COMMIT해야 비로소 잠금이 풀리며, 긴 대기 동안 타임아웃과 DB 부하가 누적됩니다.",
 		],
+		bottomBannerTone: "bad",
+		bottomBannerText:
+			"⚠ 잠금 수명 = 트랜잭션 수명 · 외부 HTTP 응답을 기다리는 내내 DB 트랜잭션과 커넥션이 열려 있어야 합니다",
 	},
 	redis: {
-		title: "Redis 기반 분산 락 (TTL 키 선점) 동작 흐름",
-		subtitle: "DB 트랜잭션과 완전히 분리되어 깔끔하게 동작하지만, 배치 하나를 위해 별도 인메모리 인프라를 운영해야 합니다.",
-		statLabel: "1차 검토 결과",
-		statValue: "보류 (인프라 비용)",
-		statTone: "neutral",
-		midName: "Redis 인메모리 노드",
-		steps: [
-			{
-				phase: "1/3 · 만료 시간(TTL)을 가진 인메모리 키 선점",
-				s1Pill: "선점 성공",
-				s1Tone: "good",
-				s1Title: "SET lock_key NX PX",
-				s1Desc: "DB 커넥션을 쓰지 않고 인메모리에서 즉시 잠금을 잡습니다.",
-				midPill: "TTL 활성",
-				midTone: "good",
-				midTitle: "메모리에 잠금 키 보관",
-				midDesc: "만료 시간이 함께 기록되어 영구 고착을 방지합니다.",
-				s2Pill: "즉시 스킵",
-				s2Tone: "neutral",
-				s2Title: "선점 실패 확인 후 종료",
-				s2Desc: "대기하지 않고 해당 스케줄 주기를 건너뜁니다.",
-				txPercent: 0,
-				txBad: false,
-				connPercent: 0,
-				connBad: false,
-				caption: "잠금 획득과 경쟁 서버 차단이 모두 인메모리에서 밀리초 단위로 끝납니다.",
-			},
-			{
-				phase: "2/3 · 외부 API 호출 및 도서별 짧은 트랜잭션 저장",
-				s1Pill: "건별 짧은 TX",
-				s1Tone: "good",
-				s1Title: "외부 호출과 DB 저장 분리",
-				s1Desc: "도서 1권을 저장할 때만 커넥션을 잠깐 빌리고 반납합니다.",
-				midPill: "Watchdog 갱신",
-				midTone: "neutral",
-				midTitle: "별도 노드 고가용성 관리 필요",
-				midDesc: "마스터 장애로 복제본 승격(페일오버) 시 락 유실 대비가 필요합니다.",
-				s2Pill: "유휴",
-				s2Tone: "neutral",
-				s2Title: "중복 실행 없음",
-				s2Desc: "다음 스케줄 시각까지 대기합니다.",
-				txPercent: 18,
-				txBad: false,
-				connPercent: 18,
-				connBad: false,
-				caption: "DB 자원 효율은 좋지만, 하루 한 번 도는 배치 때문에 Redis 클러스터·센티넬 구성과 페일오버까지 관리하는 부담이 따릅니다.",
-			},
-			{
-				phase: "3/3 · 작업 완료 후 잠금 키 삭제",
-				s1Pill: "해제 완료",
-				s1Tone: "good",
-				s1Title: "소유자 검증 후 키 삭제",
-				s1Desc: "Lua 스크립트로 본인이 잡은 키만 안전하게 제거합니다.",
-				midPill: "비어 있음",
-				midTone: "neutral",
-				midTitle: "잠금 해제 (다운 시 TTL 만료)",
-				midDesc: "온라인 대규모 경합이라면 가장 유력한 구조입니다.",
-				s2Pill: "유휴",
-				s2Tone: "neutral",
-				s2Title: "대기 중",
-				s2Desc: "다음 주기 대기",
-				txPercent: 0,
-				txBad: false,
-				connPercent: 0,
-				connBad: false,
-				caption: "초당 수천 건이 몰리는 API 경합에는 적합하지만, 하루 한 번 도는 내부 배치에는 현재 규모 대비 과한 구성이라 판단했습니다.",
-			},
+		pillTitle: "Redis 분산 락 · In-Memory TTL Lock",
+		verdictLabel: "1차 검토: 보류 (추가 인프라 운영)",
+		verdictTone: "neutral",
+		centerHeader: "별도 Redis 노드",
+		centerSub: "인메모리 Key + 만료 시간(TTL)",
+		stepsTotal: 4,
+		stepCaptions: [
+			"① 1번 인스턴스가 SET lock_key NX PX 명령으로 만료 시간(TTL)이 달린 잠금 키를 인메모리에서 선점합니다.",
+			"② 2번 인스턴스는 키가 이미 존재하는 것을 즉시 확인하고 블로킹 대기 없이 해당 주기를 건너뜁니다.",
+			"③ DB 트랜잭션과 분리되어 있어, 도서 1권을 저장할 때만 MySQL에 짧은 트랜잭션을 열고 바로 커밋합니다.",
+			"④ 배치 완료 후 본인 소유 키를 삭제합니다. 동작은 깔끔하지만 배치 하나를 위해 Redis 고가용성 구성이 필요합니다.",
 		],
+		bottomBannerTone: "neutral",
+		bottomBannerText:
+			"ℹ DB 트랜잭션과 분리되어 동작은 깔끔하지만, 하루 한 번 도는 배치 하나 때문에 별도 Redis와 페일오버를 운영해야 합니다",
 	},
 	named: {
-		title: "MySQL Named Lock (GET_LOCK / RELEASE_LOCK) 동작 흐름",
-		subtitle: "추가 인프라 없이 문자열 이름에 잠금을 걸며, 내부 도서 저장 트랜잭션이 커밋되어도 잠금이 유지됩니다.",
-		statLabel: "1차 검토 결과",
-		statValue: "1차 채택",
-		statTone: "good",
-		midName: "MySQL 서버 (이름 잠금)",
-		steps: [
-			{
-				phase: "1/3 · GET_LOCK('new_book_import', 0) 호출",
-				s1Pill: "1 반환 (성공)",
-				s1Tone: "good",
-				s1Title: "잠금 전용 커넥션에서 획득",
-				s1Desc: "대기 시간 0초로 호출해 '1'을 반환받고 배치를 시작합니다.",
-				midPill: "세션 귀속",
-				midTone: "good",
-				midTitle: "'new_book_import' 이름 잠금",
-				midDesc: "테이블 행이 아니라 호출한 DB 세션(커넥션)에 잠금이 묶입니다.",
-				s2Pill: "0 반환 (스킵)",
-				s2Tone: "neutral",
-				s2Title: "타임아웃 0초 → 즉시 종료",
-				s2Desc: "이미 잠긴 이름임을 확인하고 '0'을 받아 조용히 물러납니다.",
-				txPercent: 0,
-				txBad: false,
-				connPercent: 100,
-				connBad: false,
-				caption: "기존 MySQL만으로 분산 잠금이 동작합니다. 1을 받은 서버만 진입하고 0을 받은 서버는 대기 없이 종료됩니다.",
-			},
-			{
-				phase: "2/3 · 외부 API 호출 + 별도 트랜잭션으로 도서 건별 커밋",
-				s1Pill: "건별 커밋 성공",
-				s1Tone: "good",
-				s1Title: "도서 저장 TX와 잠금 세션 분리",
-				s1Desc: "저장 트랜잭션이 수백 번 커밋·롤백돼도 이름 잠금은 유지됩니다.",
-				midPill: "세션 유지 중",
-				midTone: "good",
-				midTitle: "트랜잭션과 독립적으로 유지",
-				midDesc: "단, 잠금을 쥔 커넥션 1개는 끝날 때까지 풀에 반납할 수 없습니다.",
-				s2Pill: "유휴",
-				s2Tone: "neutral",
-				s2Title: "중복 호출 없음",
-				s2Desc: "1번 세션이 살아 있는 동안 진입하지 않습니다.",
-				txPercent: 20,
-				txBad: false,
-				connPercent: 100,
-				connBad: false,
-				caption: "비관적 락과 달리 내부 도서 저장 트랜잭션을 짧게 끊어 커밋할 수 있어 정상 흐름에서는 아주 깔끔하게 동작합니다.",
-			},
-			{
-				phase: "3/3 · 동일 커넥션에서 RELEASE_LOCK('new_book_import') 호출",
-				s1Pill: "1 반환 (해제)",
-				s1Tone: "good",
-				s1Title: "획득했던 바로 그 세션에서 해제",
-				s1Desc: "다른 커넥션에서 호출하면 0이 반환되어 풀리지 않으므로 동일 세션을 보장해야 합니다.",
-				midPill: "잠금 반납",
-				midTone: "neutral",
-				midTitle: "명시적 해제 후 커넥션 반환",
-				midDesc: "정상 종료 시나리오에서는 추가 인프라 없이 원하는 목표를 달성합니다.",
-				s2Pill: "유휴",
-				s2Tone: "neutral",
-				s2Title: "다음 주기 대기",
-				s2Desc: "정상 대기",
-				txPercent: 0,
-				txBad: false,
-				connPercent: 0,
-				connBad: false,
-				caption: "주의할 점은 트랜잭션이 끝나도 자동 해제되지 않으며 반드시 GET_LOCK을 호출한 동일 커넥션에서 RELEASE_LOCK을 호출해야 한다는 점입니다.",
-			},
+		pillTitle: "MySQL 네임드 락 · Named Lock (GET_LOCK)",
+		verdictLabel: "1차 검토: 채택 (추가 인프라 없이 TX 분리)",
+		verdictTone: "good",
+		centerHeader: "MySQL 서버 · 이름 잠금",
+		centerSub: "'new_book_import' (세션 귀속)",
+		stepsTotal: 4,
+		stepCaptions: [
+			"① 1번 인스턴스가 잠금 전용 커넥션에서 GET_LOCK('new_book_import', 0)을 호출해 1(성공)을 반환받습니다.",
+			"② 동시에 진입한 2번 인스턴스는 대기 시간 0초 조건에 따라 즉시 0(실패)을 반환받고 조용히 종료합니다.",
+			"③ 도서 저장은 별도 커넥션의 짧은 트랜잭션으로 건별 COMMIT하며, 그 동안에도 이름 잠금은 풀리지 않고 유지됩니다.",
+			"④ 배치가 끝나면 처음 잠금을 잡았던 바로 그 커넥션에서 RELEASE_LOCK을 호출해 1(해제)을 확인하고 반납합니다.",
 		],
+		bottomBannerTone: "good",
+		bottomBannerText:
+			"✓ 기존 MySQL만으로 동작하며 도서별 짧은 COMMIT이 가능해 1차 채택 (단, 배치가 끝날 때까지 잠금 세션 1개를 유지)",
 	},
 };
 
-function toneClass(base: string, tone: "good" | "bad" | "neutral") {
-	if (tone === "good") return `${base} ${base}--good`;
-	if (tone === "bad") return `${base} ${base}--bad`;
-	return base;
-}
-
 export default function SingleLockMechanismMotion({ kind }: { kind: LockKind }) {
 	const spec = SPECS[kind];
-	const [idx, setIdx] = useState(0);
+	const [activeStep, setActiveStep] = useState(0);
 
 	useEffect(() => {
 		const timer = window.setInterval(() => {
-			setIdx((prev) => (prev + 1) % 3);
-		}, 2700);
+			setActiveStep((prev) => (prev + 1) % spec.stepsTotal);
+		}, 2500);
 		return () => window.clearInterval(timer);
-	}, []);
+	}, [spec.stepsTotal]);
 
-	const step = spec.steps[idx];
+	const op = (step: number) => (activeStep === step ? 1 : activeStep > step ? 0.86 : 0.34);
+	const isCur = (step: number) => activeStep === step;
 
 	return (
-		<div className="bv-sim" role="img" aria-label={spec.title}>
-			<div className="bv-sim__top">
-				<div>
-					<p className="bv-sim__title">{spec.title}</p>
-					<p className="bv-sim__subtitle">{spec.subtitle}</p>
-				</div>
-				<div className="bv-sim__stat">
-					<span className="bv-sim__stat-label">{spec.statLabel}</span>
-					<span
-						className={
-							spec.statTone === "good"
-								? "bv-sim__stat-value bv-sim__stat-value--good"
-								: spec.statTone === "bad"
-									? "bv-sim__stat-value bv-sim__stat-value--bad"
-									: "bv-sim__stat-value"
-						}
-					>
-						{spec.statValue}
-					</span>
-				</div>
+		<div className="bv-sim" role="img" aria-label={`${spec.pillTitle} 시퀀스 다이어그램`}>
+			<div
+				style={{
+					display: "flex",
+					alignItems: "center",
+					justifyContent: "space-between",
+					gap: "0.75rem",
+					flexWrap: "wrap",
+					marginBottom: "0.9rem",
+				}}
+			>
+				<span
+					style={{
+						display: "inline-flex",
+						alignItems: "center",
+						padding: "0.3rem 0.85rem",
+						borderRadius: "999px",
+						background: "var(--bv-ink)",
+						color: "var(--bv-node)",
+						fontSize: "0.8rem",
+						fontWeight: 700,
+						letterSpacing: "-0.01em",
+					}}
+				>
+					{spec.pillTitle}
+				</span>
+
+				<span
+					className={`bv-sim__pill ${
+						spec.verdictTone === "good"
+							? "bv-sim__pill--good"
+							: spec.verdictTone === "bad"
+								? "bv-sim__pill--bad"
+								: ""
+					}`}
+					style={{ fontSize: "0.75rem", padding: "0.22rem 0.65rem" }}
+				>
+					{spec.verdictLabel}
+				</span>
 			</div>
 
-			<div className="bv-sim__stage">
+			<div
+				className="bv-sim__stage"
+				style={{ padding: "0.95rem 0.85rem 0.8rem", overflowX: "auto" }}
+			>
+				{kind === "pessimistic" && (
+					<svg
+						className="bv-svg"
+						viewBox="0 0 720 356"
+						style={{ minWidth: "560px" }}
+						aria-hidden="true"
+					>
+						<defs>
+							<marker
+								id="arr-pess-ink"
+								viewBox="0 0 10 10"
+								refX="8"
+								refY="5"
+								markerWidth="6"
+								markerHeight="6"
+								orient="auto-start-reverse"
+							>
+								<path d="M 0 1 L 10 5 L 0 9 z" fill="var(--bv-ink)" />
+							</marker>
+							<marker
+								id="arr-pess-bad"
+								viewBox="0 0 10 10"
+								refX="8"
+								refY="5"
+								markerWidth="6"
+								markerHeight="6"
+								orient="auto-start-reverse"
+							>
+								<path d="M 0 1 L 10 5 L 0 9 z" fill="var(--bv-bad)" />
+							</marker>
+							<marker
+								id="arr-pess-muted"
+								viewBox="0 0 10 10"
+								refX="8"
+								refY="5"
+								markerWidth="6"
+								markerHeight="6"
+								orient="auto-start-reverse"
+							>
+								<path d="M 0 1 L 10 5 L 0 9 z" fill="var(--bv-muted)" />
+							</marker>
+						</defs>
+
+						{/* Top Actor Headers */}
+						<rect
+							x="28"
+							y="8"
+							width="184"
+							height="46"
+							rx="10"
+							fill="var(--bv-good-tint)"
+							stroke="var(--bv-good-border)"
+							strokeWidth="1.4"
+						/>
+						<text x="120" y="28" textAnchor="middle" fill="var(--bv-ink)" fontSize="12" fontWeight="700">
+							1번 인스턴스 (배치 실행)
+						</text>
+						<text x="120" y="44" textAnchor="middle" fill="var(--bv-good-ink)" fontSize="10.5" fontWeight="600">
+							Transaction A
+						</text>
+
+						<rect
+							x="268"
+							y="8"
+							width="184"
+							height="46"
+							rx="10"
+							fill="var(--bv-node)"
+							stroke="var(--bv-border-strong)"
+							strokeWidth="1.4"
+						/>
+						<text x="360" y="28" textAnchor="middle" fill="var(--bv-ink)" fontSize="12" fontWeight="700">
+							{spec.centerHeader}
+						</text>
+						<text x="360" y="44" textAnchor="middle" fill="var(--bv-muted)" fontSize="10.5" fontWeight="600">
+							{spec.centerSub}
+						</text>
+
+						<rect
+							x="508"
+							y="8"
+							width="184"
+							height="46"
+							rx="10"
+							fill="var(--bv-node)"
+							stroke="var(--bv-border-strong)"
+							strokeWidth="1.4"
+						/>
+						<text x="600" y="28" textAnchor="middle" fill="var(--bv-ink)" fontSize="12" fontWeight="700">
+							2번 인스턴스 (동시 스케줄)
+						</text>
+						<text x="600" y="44" textAnchor="middle" fill="var(--bv-muted)" fontSize="10.5" fontWeight="600">
+							Transaction B
+						</text>
+
+						{/* Lifelines */}
+						<line x1="120" y1="54" x2="120" y2="342" stroke="var(--bv-border-strong)" strokeWidth="1.6" strokeDasharray="5 5" />
+						<line x1="360" y1="54" x2="360" y2="342" stroke="var(--bv-border-strong)" strokeWidth="1.6" strokeDasharray="5 5" />
+						<line x1="600" y1="54" x2="600" y2="342" stroke="var(--bv-border-strong)" strokeWidth="1.6" strokeDasharray="5 5" />
+
+						{/* Long TX bar along Instance 1 lifeline */}
+						<rect
+							x="113"
+							y="82"
+							width="14"
+							height="226"
+							rx="4"
+							fill="var(--bv-bad-tint)"
+							stroke="var(--bv-bad)"
+							strokeWidth={isCur(2) ? "2" : "1.3"}
+						/>
+
+						{/* Step 1: SELECT FOR UPDATE */}
+						<g style={{ opacity: op(0), transition: "opacity 0.35s ease" }}>
+							<line
+								x1="128"
+								y1="86"
+								x2="350"
+								y2="86"
+								stroke="var(--bv-ink)"
+								strokeWidth={isCur(0) ? "2.2" : "1.6"}
+								markerEnd="url(#arr-pess-ink)"
+							/>
+							<text x="239" y="79" textAnchor="middle" fill="var(--bv-ink)" fontSize="11" fontWeight="700">
+								1. SELECT ... FOR UPDATE
+							</text>
+							<line
+								x1="352"
+								y1="112"
+								x2="130"
+								y2="112"
+								stroke="var(--bv-muted)"
+								strokeWidth="1.5"
+								strokeDasharray="4 3"
+								markerEnd="url(#arr-pess-muted)"
+							/>
+							<text x="239" y="106" textAnchor="middle" fill="var(--bv-good-ink)" fontSize="10.5" fontWeight="700">
+								행 배타 잠금 획득 (TX 열림)
+							</text>
+						</g>
+
+						{/* Step 2: Instance 2 blocked */}
+						<g style={{ opacity: op(1), transition: "opacity 0.35s ease" }}>
+							<line
+								x1="594"
+								y1="142"
+								x2="370"
+								y2="142"
+								stroke="var(--bv-bad)"
+								strokeWidth={isCur(1) ? "2.2" : "1.6"}
+								markerEnd="url(#arr-pess-bad)"
+							/>
+							<text x="482" y="135" textAnchor="middle" fill="var(--bv-ink)" fontSize="11" fontWeight="700">
+								2. SELECT ... FOR UPDATE
+							</text>
+							<rect
+								x="412"
+								y="156"
+								width="162"
+								height="54"
+								rx="9"
+								fill="var(--bv-bad-tint)"
+								stroke="var(--bv-bad)"
+								strokeWidth={isCur(1) ? "2" : "1.3"}
+							/>
+							<text x="493" y="177" textAnchor="middle" fill="var(--bv-bad-ink)" fontSize="11.5" fontWeight="700">
+								⏳ WAIT (행 잠금 대기)
+							</text>
+							<text x="493" y="196" textAnchor="middle" fill="var(--bv-muted)" fontSize="10">
+								1번 TX가 끝날 때까지 블로킹
+							</text>
+						</g>
+
+						{/* Step 3: Long external API loop */}
+						<g style={{ opacity: op(2), transition: "opacity 0.35s ease" }}>
+							<rect
+								x="18"
+								y="164"
+								width="206"
+								height="88"
+								rx="10"
+								fill="var(--bv-bad-tint)"
+								stroke="var(--bv-bad)"
+								strokeWidth={isCur(2) ? "2.2" : "1.4"}
+							/>
+							<text x="121" y="186" textAnchor="middle" fill="var(--bv-bad-ink)" fontSize="11.5" fontWeight="700">
+								🔒 하나의 거대한 트랜잭션 고정
+							</text>
+							<text x="121" y="206" textAnchor="middle" fill="var(--bv-ink)" fontSize="10.5" fontWeight="600">
+								3. 외부 도서 API 수천 번 호출
+							</text>
+							<text x="121" y="223" textAnchor="middle" fill="var(--bv-muted)" fontSize="10">
+								중간 COMMIT 시 잠금이 풀려
+							</text>
+							<text x="121" y="238" textAnchor="middle" fill="var(--bv-bad-ink)" fontSize="10" fontWeight="600">
+								끝날 때까지 커넥션·TX 반납 불가
+							</text>
+						</g>
+
+						{/* Step 4: Final commit & timeout */}
+						<g style={{ opacity: op(3), transition: "opacity 0.35s ease" }}>
+							<line
+								x1="128"
+								y1="294"
+								x2="350"
+								y2="294"
+								stroke="var(--bv-ink)"
+								strokeWidth={isCur(3) ? "2.2" : "1.6"}
+								markerEnd="url(#arr-pess-ink)"
+							/>
+							<text x="239" y="287" textAnchor="middle" fill="var(--bv-ink)" fontSize="11" fontWeight="700">
+								4. 배치 전체 종료 후에야 COMMIT
+							</text>
+							<line
+								x1="368"
+								y1="320"
+								x2="590"
+								y2="320"
+								stroke="var(--bv-bad)"
+								strokeWidth="1.6"
+								strokeDasharray="4 3"
+								markerEnd="url(#arr-pess-bad)"
+							/>
+							<text x="480" y="313" textAnchor="middle" fill="var(--bv-bad-ink)" fontSize="10.5" fontWeight="700">
+								Lock wait timeout 위험 또는 뒤늦은 진입
+							</text>
+						</g>
+					</svg>
+				)}
+
+				{kind === "redis" && (
+					<svg
+						className="bv-svg"
+						viewBox="0 0 720 356"
+						style={{ minWidth: "560px" }}
+						aria-hidden="true"
+					>
+						<defs>
+							<marker
+								id="arr-red-good"
+								viewBox="0 0 10 10"
+								refX="8"
+								refY="5"
+								markerWidth="6"
+								markerHeight="6"
+								orient="auto-start-reverse"
+							>
+								<path d="M 0 1 L 10 5 L 0 9 z" fill="var(--bv-good)" />
+							</marker>
+							<marker
+								id="arr-red-ink"
+								viewBox="0 0 10 10"
+								refX="8"
+								refY="5"
+								markerWidth="6"
+								markerHeight="6"
+								orient="auto-start-reverse"
+							>
+								<path d="M 0 1 L 10 5 L 0 9 z" fill="var(--bv-ink)" />
+							</marker>
+							<marker
+								id="arr-red-muted"
+								viewBox="0 0 10 10"
+								refX="8"
+								refY="5"
+								markerWidth="6"
+								markerHeight="6"
+								orient="auto-start-reverse"
+							>
+								<path d="M 0 1 L 10 5 L 0 9 z" fill="var(--bv-muted)" />
+							</marker>
+						</defs>
+
+						{/* Top Headers (4 lanes visually: Inst1, Redis, MySQL mini, Inst2) */}
+						<rect
+							x="20"
+							y="8"
+							width="164"
+							height="46"
+							rx="10"
+							fill="var(--bv-good-tint)"
+							stroke="var(--bv-good-border)"
+							strokeWidth="1.4"
+						/>
+						<text x="102" y="28" textAnchor="middle" fill="var(--bv-ink)" fontSize="12" fontWeight="700">
+							1번 인스턴스
+						</text>
+						<text x="102" y="44" textAnchor="middle" fill="var(--bv-good-ink)" fontSize="10.5" fontWeight="600">
+							배치 스케줄러
+						</text>
+
+						<rect
+							x="212"
+							y="8"
+							width="160"
+							height="46"
+							rx="10"
+							fill="var(--bv-node)"
+							stroke="var(--bv-good-border)"
+							strokeWidth="1.4"
+						/>
+						<text x="292" y="28" textAnchor="middle" fill="var(--bv-ink)" fontSize="12" fontWeight="700">
+							별도 Redis 노드
+						</text>
+						<text x="292" y="44" textAnchor="middle" fill="var(--bv-good-ink)" fontSize="10.5" fontWeight="600">
+							추가 인프라 · TTL 키
+						</text>
+
+						<rect
+							x="396"
+							y="8"
+							width="128"
+							height="46"
+							rx="10"
+							fill="var(--bv-node)"
+							stroke="var(--bv-border-strong)"
+							strokeWidth="1.4"
+						/>
+						<text x="460" y="28" textAnchor="middle" fill="var(--bv-ink)" fontSize="12" fontWeight="700">
+							MySQL
+						</text>
+						<text x="460" y="44" textAnchor="middle" fill="var(--bv-muted)" fontSize="10.5" fontWeight="600">
+							도서 테이블
+						</text>
+
+						<rect
+							x="548"
+							y="8"
+							width="152"
+							height="46"
+							rx="10"
+							fill="var(--bv-node)"
+							stroke="var(--bv-border-strong)"
+							strokeWidth="1.4"
+						/>
+						<text x="624" y="28" textAnchor="middle" fill="var(--bv-ink)" fontSize="12" fontWeight="700">
+							2번 인스턴스
+						</text>
+						<text x="624" y="44" textAnchor="middle" fill="var(--bv-muted)" fontSize="10.5" fontWeight="600">
+							동시 스케줄러
+						</text>
+
+						{/* Lifelines */}
+						<line x1="102" y1="54" x2="102" y2="342" stroke="var(--bv-border-strong)" strokeWidth="1.6" strokeDasharray="5 5" />
+						<line x1="292" y1="54" x2="292" y2="342" stroke="var(--bv-border-strong)" strokeWidth="1.6" strokeDasharray="5 5" />
+						<line x1="460" y1="54" x2="460" y2="342" stroke="var(--bv-border-strong)" strokeWidth="1.6" strokeDasharray="5 5" />
+						<line x1="624" y1="54" x2="624" y2="342" stroke="var(--bv-border-strong)" strokeWidth="1.6" strokeDasharray="5 5" />
+
+						{/* Step 1: SET NX PX */}
+						<g style={{ opacity: op(0), transition: "opacity 0.35s ease" }}>
+							<line
+								x1="108"
+								y1="86"
+								x2="282"
+								y2="86"
+								stroke="var(--bv-good)"
+								strokeWidth={isCur(0) ? "2.2" : "1.6"}
+								markerEnd="url(#arr-red-good)"
+							/>
+							<text x="195" y="79" textAnchor="middle" fill="var(--bv-ink)" fontSize="11" fontWeight="700">
+								1. SET lock_key NX PX
+							</text>
+							<line
+								x1="284"
+								y1="110"
+								x2="112"
+								y2="110"
+								stroke="var(--bv-muted)"
+								strokeWidth="1.5"
+								strokeDasharray="4 3"
+								markerEnd="url(#arr-red-muted)"
+							/>
+							<text x="195" y="104" textAnchor="middle" fill="var(--bv-good-ink)" fontSize="10.5" fontWeight="700">
+								OK (인메모리 선점 · DB 점유 0)
+							</text>
+						</g>
+
+						{/* Step 2: Instance 2 skip */}
+						<g style={{ opacity: op(1), transition: "opacity 0.35s ease" }}>
+							<line
+								x1="618"
+								y1="138"
+								x2="302"
+								y2="138"
+								stroke="var(--bv-ink)"
+								strokeWidth={isCur(1) ? "2.2" : "1.6"}
+								markerEnd="url(#arr-red-ink)"
+							/>
+							<text x="542" y="131" textAnchor="middle" fill="var(--bv-ink)" fontSize="10.5" fontWeight="700">
+								2. SET lock_key NX
+							</text>
+							<rect
+								x="546"
+								y="152"
+								width="156"
+								height="46"
+								rx="9"
+								fill="var(--bv-node)"
+								stroke="var(--bv-border-strong)"
+							/>
+							<text x="624" y="172" textAnchor="middle" fill="var(--bv-ink)" fontSize="11" fontWeight="700">
+								즉시 스킵 (대기 없음)
+							</text>
+							<text x="624" y="188" textAnchor="middle" fill="var(--bv-muted)" fontSize="10">
+								키 존재 확인 후 바로 종료
+							</text>
+						</g>
+
+						{/* Step 3: Per-book short TX to MySQL + Redis HA note */}
+						<g style={{ opacity: op(2), transition: "opacity 0.35s ease" }}>
+							<rect
+								x="20"
+								y="188"
+								width="164"
+								height="68"
+								rx="9"
+								fill="var(--bv-good-tint)"
+								stroke="var(--bv-good-border)"
+								strokeWidth={isCur(2) ? "2" : "1.3"}
+							/>
+							<text x="102" y="210" textAnchor="middle" fill="var(--bv-good-ink)" fontSize="11" fontWeight="700">
+								3. 외부 API 순차 호출
+							</text>
+							<text x="102" y="228" textAnchor="middle" fill="var(--bv-ink)" fontSize="10">
+								도서 1권 저장할 때만
+							</text>
+							<text x="102" y="243" textAnchor="middle" fill="var(--bv-muted)" fontSize="10">
+								MySQL에 짧은 TX 실행
+							</text>
+
+							<line
+								x1="184"
+								y1="222"
+								x2="450"
+								y2="222"
+								stroke="var(--bv-good)"
+								strokeWidth={isCur(2) ? "2.2" : "1.6"}
+								markerEnd="url(#arr-red-good)"
+							/>
+							<text x="376" y="214" textAnchor="middle" fill="var(--bv-good-ink)" fontSize="10.5" fontWeight="700">
+								도서별 짧은 INSERT · 즉시 COMMIT
+							</text>
+
+							<rect
+								x="212"
+								y="240"
+								width="160"
+								height="48"
+								rx="8"
+								fill="var(--bv-node)"
+								stroke="var(--bv-border-strong)"
+							/>
+							<text x="292" y="260" textAnchor="middle" fill="var(--bv-ink)" fontSize="10.5" fontWeight="700">
+								별도 클러스터 관리 비용
+							</text>
+							<text x="292" y="276" textAnchor="middle" fill="var(--bv-muted)" fontSize="9.5">
+								마스터 페일오버·Watchdog 운영
+							</text>
+						</g>
+
+						{/* Step 4: DEL key */}
+						<g style={{ opacity: op(3), transition: "opacity 0.35s ease" }}>
+							<line
+								x1="108"
+								y1="316"
+								x2="282"
+								y2="316"
+								stroke="var(--bv-ink)"
+								strokeWidth={isCur(3) ? "2.2" : "1.6"}
+								markerEnd="url(#arr-red-ink)"
+							/>
+							<text x="195" y="309" textAnchor="middle" fill="var(--bv-ink)" fontSize="11" fontWeight="700">
+								4. 소유 토큰 검증 후 DEL (또는 TTL 만료)
+							</text>
+						</g>
+					</svg>
+				)}
+
+				{kind === "named" && (
+					<svg
+						className="bv-svg"
+						viewBox="0 0 720 356"
+						style={{ minWidth: "560px" }}
+						aria-hidden="true"
+					>
+						<defs>
+							<marker
+								id="arr-nam-good"
+								viewBox="0 0 10 10"
+								refX="8"
+								refY="5"
+								markerWidth="6"
+								markerHeight="6"
+								orient="auto-start-reverse"
+							>
+								<path d="M 0 1 L 10 5 L 0 9 z" fill="var(--bv-good)" />
+							</marker>
+							<marker
+								id="arr-nam-ink"
+								viewBox="0 0 10 10"
+								refX="8"
+								refY="5"
+								markerWidth="6"
+								markerHeight="6"
+								orient="auto-start-reverse"
+							>
+								<path d="M 0 1 L 10 5 L 0 9 z" fill="var(--bv-ink)" />
+							</marker>
+							<marker
+								id="arr-nam-muted"
+								viewBox="0 0 10 10"
+								refX="8"
+								refY="5"
+								markerWidth="6"
+								markerHeight="6"
+								orient="auto-start-reverse"
+							>
+								<path d="M 0 1 L 10 5 L 0 9 z" fill="var(--bv-muted)" />
+							</marker>
+						</defs>
+
+						{/* Top Actor Headers */}
+						<rect
+							x="28"
+							y="8"
+							width="192"
+							height="46"
+							rx="10"
+							fill="var(--bv-good-tint)"
+							stroke="var(--bv-good-border)"
+							strokeWidth="1.4"
+						/>
+						<text x="124" y="28" textAnchor="middle" fill="var(--bv-ink)" fontSize="12" fontWeight="700">
+							1번 인스턴스 (배치 실행)
+						</text>
+						<text x="124" y="44" textAnchor="middle" fill="var(--bv-good-ink)" fontSize="10.5" fontWeight="600">
+							잠금 커넥션 A + 저장용 TX 분리
+						</text>
+
+						<rect
+							x="264"
+							y="8"
+							width="192"
+							height="46"
+							rx="10"
+							fill="var(--bv-node)"
+							stroke="var(--bv-good-border)"
+							strokeWidth="1.4"
+						/>
+						<text x="360" y="28" textAnchor="middle" fill="var(--bv-ink)" fontSize="12" fontWeight="700">
+							{spec.centerHeader}
+						</text>
+						<text x="360" y="44" textAnchor="middle" fill="var(--bv-good-ink)" fontSize="10.5" fontWeight="600">
+							{spec.centerSub}
+						</text>
+
+						<rect
+							x="500"
+							y="8"
+							width="192"
+							height="46"
+							rx="10"
+							fill="var(--bv-node)"
+							stroke="var(--bv-border-strong)"
+							strokeWidth="1.4"
+						/>
+						<text x="596" y="28" textAnchor="middle" fill="var(--bv-ink)" fontSize="12" fontWeight="700">
+							2번 인스턴스 (동시 스케줄)
+						</text>
+						<text x="596" y="44" textAnchor="middle" fill="var(--bv-muted)" fontSize="10.5" fontWeight="600">
+							커넥션 B
+						</text>
+
+						{/* Lifelines */}
+						<line x1="124" y1="54" x2="124" y2="342" stroke="var(--bv-border-strong)" strokeWidth="1.6" strokeDasharray="5 5" />
+						<line x1="360" y1="54" x2="360" y2="342" stroke="var(--bv-border-strong)" strokeWidth="1.6" strokeDasharray="5 5" />
+						<line x1="596" y1="54" x2="596" y2="342" stroke="var(--bv-border-strong)" strokeWidth="1.6" strokeDasharray="5 5" />
+
+						{/* Session A hold bar */}
+						<rect
+							x="117"
+							y="82"
+							width="14"
+							height="232"
+							rx="4"
+							fill="var(--bv-good-tint)"
+							stroke="var(--bv-good)"
+							strokeWidth="1.4"
+						/>
+
+						{/* Step 1: GET_LOCK -> 1 */}
+						<g style={{ opacity: op(0), transition: "opacity 0.35s ease" }}>
+							<line
+								x1="132"
+								y1="86"
+								x2="350"
+								y2="86"
+								stroke="var(--bv-good)"
+								strokeWidth={isCur(0) ? "2.2" : "1.6"}
+								markerEnd="url(#arr-nam-good)"
+							/>
+							<text x="241" y="79" textAnchor="middle" fill="var(--bv-ink)" fontSize="11" fontWeight="700">
+								1. GET_LOCK('new_book_import', 0)
+							</text>
+							<line
+								x1="352"
+								y1="110"
+								x2="134"
+								y2="110"
+								stroke="var(--bv-muted)"
+								strokeWidth="1.5"
+								strokeDasharray="4 3"
+								markerEnd="url(#arr-nam-muted)"
+							/>
+							<text x="241" y="104" textAnchor="middle" fill="var(--bv-good-ink)" fontSize="10.5" fontWeight="700">
+								✓ 1 반환 (세션 A가 이름 잠금 획득)
+							</text>
+						</g>
+
+						{/* Step 2: Instance 2 GET_LOCK -> 0 */}
+						<g style={{ opacity: op(1), transition: "opacity 0.35s ease" }}>
+							<line
+								x1="590"
+								y1="138"
+								x2="370"
+								y2="138"
+								stroke="var(--bv-ink)"
+								strokeWidth={isCur(1) ? "2.2" : "1.6"}
+								markerEnd="url(#arr-nam-ink)"
+							/>
+							<text x="480" y="131" textAnchor="middle" fill="var(--bv-ink)" fontSize="11" fontWeight="700">
+								2. GET_LOCK('new_book_import', 0)
+							</text>
+							<line
+								x1="368"
+								y1="162"
+								x2="588"
+								y2="162"
+								stroke="var(--bv-muted)"
+								strokeWidth="1.5"
+								strokeDasharray="4 3"
+								markerEnd="url(#arr-nam-muted)"
+							/>
+							<text x="480" y="156" textAnchor="middle" fill="var(--bv-muted)" fontSize="10.5" fontWeight="700">
+								0 반환 (대기 없이 즉시 종료)
+							</text>
+						</g>
+
+						{/* Step 3: Per-book TX commit while Session A holds lock */}
+						<g style={{ opacity: op(2), transition: "opacity 0.35s ease" }}>
+							<rect
+								x="20"
+								y="188"
+								width="208"
+								height="76"
+								rx="10"
+								fill="var(--bv-good-tint)"
+								stroke="var(--bv-good)"
+								strokeWidth={isCur(2) ? "2.1" : "1.4"}
+							/>
+							<text x="124" y="210" textAnchor="middle" fill="var(--bv-good-ink)" fontSize="11.5" fontWeight="700">
+								🔒 세션 A 잠금 유지 (TX 독립)
+							</text>
+							<text x="124" y="229" textAnchor="middle" fill="var(--bv-ink)" fontSize="10.5" fontWeight="600">
+								3. 외부 API 호출 + 도서별 저장
+							</text>
+							<text x="124" y="247" textAnchor="middle" fill="var(--bv-muted)" fontSize="10">
+								저장 TX가 COMMIT돼도 락 유지
+							</text>
+
+							<line
+								x1="228"
+								y1="226"
+								x2="350"
+								y2="226"
+								stroke="var(--bv-good)"
+								strokeWidth={isCur(2) ? "2.2" : "1.6"}
+								markerEnd="url(#arr-nam-good)"
+							/>
+							<text x="290" y="217" textAnchor="middle" fill="var(--bv-good-ink)" fontSize="10" fontWeight="700">
+								별도 TX 건별 COMMIT
+							</text>
+						</g>
+
+						{/* Step 4: RELEASE_LOCK on same Session A */}
+						<g style={{ opacity: op(3), transition: "opacity 0.35s ease" }}>
+							<line
+								x1="132"
+								y1="298"
+								x2="350"
+								y2="298"
+								stroke="var(--bv-good)"
+								strokeWidth={isCur(3) ? "2.2" : "1.6"}
+								markerEnd="url(#arr-nam-good)"
+							/>
+							<text x="241" y="290" textAnchor="middle" fill="var(--bv-ink)" fontSize="11" fontWeight="700">
+								4. 동일 세션 A에서 RELEASE_LOCK(...)
+							</text>
+							<line
+								x1="352"
+								y1="322"
+								x2="134"
+								y2="322"
+								stroke="var(--bv-muted)"
+								strokeWidth="1.5"
+								strokeDasharray="4 3"
+								markerEnd="url(#arr-nam-muted)"
+							/>
+							<text x="241" y="316" textAnchor="middle" fill="var(--bv-good-ink)" fontSize="10.5" fontWeight="700">
+								✓ 1 반환 (정상 해제 후 커넥션 반납)
+							</text>
+						</g>
+					</svg>
+				)}
+
+				{/* Step indicator bar inside diagram */}
 				<div
 					style={{
 						display: "flex",
 						alignItems: "center",
 						justifyContent: "space-between",
-						gap: "0.5rem",
-						marginBottom: "0.75rem",
-						paddingBottom: "0.55rem",
-						borderBottom: "1px solid var(--bv-border)",
+						gap: "0.75rem",
+						marginTop: "0.65rem",
+						paddingTop: "0.6rem",
+						borderTop: "1px solid var(--bv-border)",
 					}}
 				>
-					<span style={{ fontSize: "0.8125rem", fontWeight: 700, color: "var(--bv-ink)" }}>
-						{step.phase}
+					<span style={{ fontSize: "0.8rem", color: "var(--bv-ink)", fontWeight: 600 }}>
+						{spec.stepCaptions[activeStep]}
 					</span>
-					<div style={{ display: "flex", gap: "0.35rem", alignItems: "center" }}>
-						{[0, 1, 2].map((dot) => (
+					<div style={{ display: "flex", gap: "0.3rem", flexShrink: 0 }}>
+						{[0, 1, 2, 3].map((i) => (
 							<span
-								key={dot}
+								key={i}
 								style={{
-									display: "inline-block",
-									width: dot === idx ? "20px" : "7px",
+									width: i === activeStep ? "18px" : "7px",
 									height: "7px",
 									borderRadius: "999px",
 									background:
-										dot === idx
-											? spec.statTone === "bad"
+										i === activeStep
+											? spec.verdictTone === "bad"
 												? "var(--bv-bad)"
 												: "var(--bv-good)"
 											: "var(--bv-border-strong)",
-									transition: "all 0.3s ease",
+									transition: "all 0.25s ease",
 								}}
 							/>
 						))}
 					</div>
 				</div>
-
-				<div className="bv-sim__grid">
-					<div className={toneClass("bv-sim__panel", step.s1Tone)}>
-						<div className="bv-sim__panel-head">
-							<span className="bv-sim__panel-title">1번 인스턴스</span>
-							<span className={toneClass("bv-sim__pill", step.s1Tone)}>{step.s1Pill}</span>
-						</div>
-						<div style={{ fontSize: "0.82rem", fontWeight: 700, marginBottom: "0.22rem" }}>
-							{step.s1Title}
-						</div>
-						<div className="bv-sim__panel-body">{step.s1Desc}</div>
-					</div>
-
-					<div className={toneClass("bv-sim__panel", step.midTone)}>
-						<div className="bv-sim__panel-head">
-							<span className="bv-sim__panel-title">{spec.midName}</span>
-							<span className={toneClass("bv-sim__pill", step.midTone)}>{step.midPill}</span>
-						</div>
-						<div style={{ fontSize: "0.82rem", fontWeight: 700, marginBottom: "0.22rem" }}>
-							{step.midTitle}
-						</div>
-						<div className="bv-sim__panel-body">{step.midDesc}</div>
-					</div>
-
-					<div className={toneClass("bv-sim__panel", step.s2Tone)}>
-						<div className="bv-sim__panel-head">
-							<span className="bv-sim__panel-title">2번 인스턴스</span>
-							<span className={toneClass("bv-sim__pill", step.s2Tone)}>{step.s2Pill}</span>
-						</div>
-						<div style={{ fontSize: "0.82rem", fontWeight: 700, marginBottom: "0.22rem" }}>
-							{step.s2Title}
-						</div>
-						<div className="bv-sim__panel-body">{step.s2Desc}</div>
-					</div>
-				</div>
-
-				<div
-					style={{
-						marginTop: "0.75rem",
-						padding: "0.6rem 0.8rem",
-						borderRadius: "10px",
-						background: "var(--bv-node)",
-						border: "1px solid var(--bv-border)",
-						display: "grid",
-						gap: "0.35rem",
-					}}
-				>
-					<div style={{ display: "flex", alignItems: "center", gap: "0.55rem" }}>
-						<span
-							style={{
-								width: "84px",
-								flexShrink: 0,
-								fontSize: "0.73rem",
-								fontWeight: 600,
-								color: "var(--bv-muted)",
-							}}
-						>
-							DB 트랜잭션
-						</span>
-						<div className="bv-sim__bar-track" style={{ marginTop: 0, flex: 1 }}>
-							<div
-								className={`bv-sim__bar-fill ${step.txBad ? "bv-sim__bar-fill--bad" : ""}`}
-								style={{ width: `${step.txPercent}%` }}
-							/>
-						</div>
-					</div>
-					<div style={{ display: "flex", alignItems: "center", gap: "0.55rem" }}>
-						<span
-							style={{
-								width: "84px",
-								flexShrink: 0,
-								fontSize: "0.73rem",
-								fontWeight: 600,
-								color: "var(--bv-muted)",
-							}}
-						>
-							DB 커넥션
-						</span>
-						<div className="bv-sim__bar-track" style={{ marginTop: 0, flex: 1 }}>
-							<div
-								className={`bv-sim__bar-fill ${
-									step.connBad
-										? "bv-sim__bar-fill--bad"
-										: step.connPercent === 100
-											? "bv-sim__bar-fill--neutral"
-											: ""
-								}`}
-								style={{ width: `${step.connPercent}%` }}
-							/>
-						</div>
-					</div>
-				</div>
 			</div>
 
+			{/* ByteByteGo-style bottom takeaway banner */}
 			<div
 				className={
-					spec.statTone === "bad" && idx === 1
-						? "bv-sim__log bv-sim__log--bad"
-						: spec.statTone === "good" && idx === 1
-							? "bv-sim__log bv-sim__log--good"
+					spec.bottomBannerTone === "good"
+						? "bv-sim__log bv-sim__log--good"
+						: spec.bottomBannerTone === "bad"
+							? "bv-sim__log bv-sim__log--bad"
 							: "bv-sim__log"
 				}
+				style={{ fontWeight: 600, textAlign: "center" }}
 			>
-				{step.caption}
+				{spec.bottomBannerText}
 			</div>
 		</div>
 	);

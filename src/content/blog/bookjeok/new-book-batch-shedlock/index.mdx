@@ -48,7 +48,22 @@ SELECT GET_LOCK('new_book_import', 0);
 SELECT RELEASE_LOCK('new_book_import');
 ```
 
-핵심은 두 함수의 반환값과 세션 동작 방식에 있습니다([우아한형제들 기술블로그 — MySQL을 이용한 분산락으로 여러 서버에 걸친 동시성 관리](https://techblog.woowahan.com/2631/)). `GET_LOCK(str, timeout)`은 지정한 문자열 이름에 대해 `timeout`초 동안 잠금 획득을 시도한 뒤, 획득에 성공하면 `1`, 시간 안에 다른 세션이 잠금을 놓지 않아 실패하면 `0`, 에러가 발생하면 `NULL`을 반환합니다. 배치 스케줄러는 이미 다른 서버가 실행 중일 때 굳이 줄 서서 기다릴 필요가 없으므로 `timeout`을 `0`으로 주어 실패 즉시 건너뛰게 만들 수 있습니다. 작업이 끝난 뒤 호출하는 `RELEASE_LOCK(str)` 역시 정상적으로 해제되면 `1`을 반환하지만, 잠금을 잡았던 세션이 아닌 다른 세션에서 호출하면 `0`, 아예 존재하지 않는 잠금이면 `NULL`을 반환합니다.
+<div class="bv-info" role="note" aria-label="MySQL Named Lock 주요 함수와 반환값">
+  <div class="bv-info__head">
+    <span class="bv-info__icon">i</span>
+    <span>MySQL Named Lock 주요 함수와 반환값</span>
+  </div>
+  <div class="bv-info__body">
+    <p>네임드 락의 핵심은 두 내장 함수의 반환값과 세션 단위 동작 방식에 있습니다.</p>
+    <ul class="bv-info__list">
+      <li><code>GET_LOCK(str, timeout)</code>: 입력받은 문자열 이름(<code>str</code>)으로 <code>timeout</code>초 동안 잠금 획득을 시도합니다. 획득에 성공하면 <code>1</code>, 지정한 시간 동안 다른 세션이 잠금을 놓지 않아 실패하면 <code>0</code>, 에러가 발생하면 <code>NULL</code>을 반환합니다. 배치 스케줄러는 이미 다른 서버가 실행 중일 때 줄 서서 기다릴 필요가 없으므로 <code>timeout</code>을 <code>0</code>으로 주어 실패 즉시 건너뛰게 만들 수 있습니다.</li>
+      <li><code>RELEASE_LOCK(str)</code>: 지정한 문자열 이름의 잠금을 해제합니다. 정상적으로 해제되면 <code>1</code>을 반환하지만, 잠금을 획득했던 세션이 아닌 다른 세션에서 호출하면 해제되지 않고 <code>0</code>을 반환하며, 존재하지 않는 잠금이면 <code>NULL</code>을 반환합니다.</li>
+    </ul>
+  </div>
+  <div class="bv-info__source">
+    출처: <a href="https://techblog.woowahan.com/2631/" target="_blank" rel="noopener noreferrer">우아한형제들 기술블로그 — MySQL을 이용한 분산락으로 여러 서버에 걸친 동시성 관리</a>
+  </div>
+</div>
 
 이 방식이 당시 가장 적합해 보였던 이유는 두 가지였습니다. 첫째는 별도의 인프라를 새로 구축하지 않고도 이미 사용 중인 MySQL만으로 분산 환경의 작업 단위를 잠글 수 있다는 점이었습니다. 둘째는 **트랜잭션과의 독립성**이었습니다. 네임드 락은 트랜잭션이 커밋되거나 롤백되어도 자동으로 해제되지 않고 커넥션(세션) 단위로 유지됩니다. 따라서 잠금 획득용 커넥션과 실제 도서를 저장하는 비즈니스 트랜잭션의 커넥션을 분리해 두면, 내부에서 도서 한 권을 등록할 때마다 짧은 저장 트랜잭션이 수백 번 커밋되거나 롤백되더라도 배치 잠금은 풀리지 않고 안정적으로 유지됩니다.
 

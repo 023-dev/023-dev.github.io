@@ -193,6 +193,86 @@
 }
 
 /* ==========================================================================
+   Info Callout Box (.bv-info) — structured reference & function spec box
+   ========================================================================== */
+
+.bv-info {
+  margin: 1.5rem 0;
+  padding: 1.25rem 1.375rem;
+  border-radius: 14px;
+  background: var(--bv-surface);
+  border: 1px solid var(--bv-border-strong);
+  color: var(--bv-ink);
+  font-family: var(--font-sans, "Pretendard", system-ui, sans-serif);
+}
+
+.bv-info__head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--bv-ink);
+}
+
+.bv-info__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--bv-good-tint);
+  border: 1px solid var(--bv-good-border);
+  color: var(--bv-good-ink);
+  font-size: 0.75rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.bv-info__body {
+  font-size: 0.9rem;
+  line-height: 1.7;
+  color: var(--bv-ink);
+}
+
+.bv-info__body p {
+  margin: 0 0 0.65rem;
+}
+
+.bv-info__body p:last-child {
+  margin-bottom: 0;
+}
+
+.bv-info__list {
+  margin: 0.5rem 0 0.65rem;
+  padding-left: 1.15rem;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.bv-info__list li {
+  margin: 0;
+}
+
+.bv-info__source {
+  margin-top: 0.85rem;
+  padding-top: 0.7rem;
+  border-top: 1px dashed var(--bv-border-strong);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--bv-muted);
+}
+
+.bv-info__source a {
+  color: var(--bv-good-ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ==========================================================================
    Interactive Simulators (.bv-sim) — kciter.so style live experiment cards
    ========================================================================== */
 
