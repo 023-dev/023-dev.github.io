@@ -10,16 +10,20 @@ const suggestedSearches = ['Java', 'Backend', 'Database', 'JVM'];
 export default function Header() {
     const [isOpen, setIsOpen] = React.useState(false);
     const [searchTerm, setSearchTerm] = React.useState('');
-    const [results, setResults] = React.useState([]);
+    // null은 아직 검색이 끝나지 않은 상태입니다.
+    const [results, setResults] = React.useState(null);
+    const [activeIndex, setActiveIndex] = React.useState(0);
     const [theme, setTheme] = React.useState(() => (
         typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark'
             ? 'dark'
             : 'light'
     ));
     React.useEffect(() => {
+        let ignore = false;
+        setActiveIndex(0);
         const performSearch = async () => {
             if (searchTerm.length < 2) {
-                setResults([]);
+                setResults(null);
                 return;
             }
 
@@ -31,6 +35,8 @@ export default function Header() {
                     search.results.slice(0, 8).map((result) => result.data()),
                 );
 
+                if (ignore) return;
+                setActiveIndex(0);
                 setResults(resultData.map((data) => ({
                     url: data.url,
                     title: data.meta.title,
@@ -41,12 +47,15 @@ export default function Header() {
                 })));
             } catch (error) {
                 console.warn('Pagefind search is available after build.', error);
-                setResults([]);
+                if (!ignore) setResults([]);
             }
         };
 
         const timeoutId = window.setTimeout(performSearch, 250);
-        return () => window.clearTimeout(timeoutId);
+        return () => {
+            ignore = true;
+            window.clearTimeout(timeoutId);
+        };
     }, [searchTerm]);
 
     React.useEffect(() => {
@@ -69,10 +78,25 @@ export default function Header() {
 
     const openSearch = () => {
         setSearchTerm('');
-        setResults([]);
+        setResults(null);
         setIsOpen(true);
     };
     const closeSearch = () => setIsOpen(false);
+    const visibleResults = searchTerm.length >= 2 ? results : null;
+    const handleInputKeyDown = (event) => {
+        // 한글 조합 중의 Enter는 글자를 확정하는 입력이므로 이동에 쓰지 않습니다.
+        if (event.nativeEvent.isComposing || !visibleResults?.length) return;
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            const step = event.key === 'ArrowDown' ? 1 : -1;
+            const next = (activeIndex + step + visibleResults.length) % visibleResults.length;
+            setActiveIndex(next);
+            document.getElementById(`search-result-${next}`)?.scrollIntoView({ block: 'nearest' });
+        } else if (event.key === 'Enter') {
+            event.preventDefault();
+            document.getElementById(`search-result-${activeIndex}`)?.click();
+        }
+    };
     const toggleTheme = () => setTheme((current) => current === 'dark' ? 'light' : 'dark');
     return (
         <>
@@ -137,60 +161,77 @@ export default function Header() {
                 >
                     <div className="search-dialog" role="dialog" aria-modal="true" aria-labelledby="search-dialog-title">
                         <h2 id="search-dialog-title" className="sr-only">Search posts</h2>
-                        <div className="search-dialog__input">
-                            <input
-                                autoFocus
-                                value={searchTerm}
-                                onChange={(event) => setSearchTerm(event.target.value)}
-                                placeholder="Start searching"
-                                aria-label="Search posts"
-                            />
-                            <button type="button" className="search-dialog__close" onClick={closeSearch} aria-label="Close search">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                    <path d="M6 6l12 12M18 6 6 18" />
+                        <div className="search-dialog__panel">
+                            <div className="search-dialog__input">
+                                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                    <circle cx="11" cy="11" r="7" />
+                                    <line x1="20.5" y1="20.5" x2="16.2" y2="16.2" />
                                 </svg>
-                            </button>
-                        </div>
+                                <input
+                                    autoFocus
+                                    value={searchTerm}
+                                    onChange={(event) => setSearchTerm(event.target.value)}
+                                    onKeyDown={handleInputKeyDown}
+                                    placeholder="Search posts"
+                                    autoComplete="off"
+                                    spellCheck={false}
+                                    role="combobox"
+                                    aria-label="Search posts"
+                                    aria-autocomplete="list"
+                                    aria-controls="search-results"
+                                    aria-expanded={Boolean(visibleResults?.length)}
+                                    aria-activedescendant={visibleResults?.length ? `search-result-${activeIndex}` : undefined}
+                                />
+                                <button type="button" className="search-dialog__close" onClick={closeSearch} aria-label="Close search">
+                                    esc
+                                </button>
+                            </div>
 
-                        <div className="search-dialog__results">
-                            <h3 className="search-dialog__label">
-                                {searchTerm.length === 0
-                                    ? 'Suggested'
-                                    : searchTerm.length < 2
-                                        ? 'Type at least 2 characters'
-                                        : 'Search results'}
-                            </h3>
-
-                            {searchTerm.length === 0 && (
-                                <div className="search-suggestions" aria-label="Suggested searches">
-                                    {suggestedSearches.map((suggestion) => (
-                                        <button
-                                            key={suggestion}
-                                            type="button"
-                                            className="search-suggestion"
-                                            onClick={() => setSearchTerm(suggestion)}
+                            {visibleResults?.length > 0 && (
+                                <div id="search-results" className="search-dialog__results" role="listbox" aria-label="Search results">
+                                    {visibleResults.map((result, index) => (
+                                        <a
+                                            key={result.url}
+                                            id={`search-result-${index}`}
+                                            href={result.url}
+                                            className="search-result"
+                                            role="option"
+                                            aria-selected={index === activeIndex}
+                                            onMouseMove={() => setActiveIndex(index)}
+                                            onClick={closeSearch}
                                         >
-                                            {suggestion}
-                                        </button>
+                                            <span className="search-result__title">{result.title}</span>
+                                            <span className="search-result__meta">
+                                                <span>{result.tags[0] || 'Blog'}</span>
+                                                <span>{formatDate(result.date)}</span>
+                                            </span>
+                                        </a>
                                     ))}
                                 </div>
                             )}
 
-                            {results.map((result) => (
-                                <a key={result.url} href={result.url} className="search-result" onClick={closeSearch}>
-                                    <span className="search-result__title">{result.title}</span>
-                                    <span className="search-result__meta">
-                                        <span>{result.tags[0] || 'Blog'}</span>
-                                        <span>{formatDate(result.date)}</span>
-                                    </span>
-                                </a>
-                            ))}
-
-                            {results.length === 0 && searchTerm.length >= 2 && (
-                                <span className="search-dialog__empty">No posts found.</span>
+                            {visibleResults?.length === 0 && (
+                                <span className="search-dialog__empty" role="status">No posts found.</span>
                             )}
                         </div>
 
+                        {searchTerm.length === 0 && (
+                            <div className="search-suggestions" aria-label="Suggested searches">
+                                {suggestedSearches.map((suggestion) => (
+                                    <button
+                                        key={suggestion}
+                                        type="button"
+                                        className="search-suggestion"
+                                        onClick={(event) => {
+                                            setSearchTerm(suggestion);
+                                            event.currentTarget.closest('.search-dialog').querySelector('input').focus();
+                                        }}
+                                    >
+                                        {suggestion}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
                     </div>
                 </div>
             )}

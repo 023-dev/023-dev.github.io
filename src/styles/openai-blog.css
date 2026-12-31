@@ -2122,64 +2122,92 @@ body {
     border: 0;
 }
 
+/* macOS Spotlight처럼 화면 위에 떠 있는 검색 막대 */
 .search-backdrop {
-    padding: 12vh 16px 24px;
-    background: rgba(0, 0, 0, 0.58);
+    align-items: flex-start;
+    padding: 20vh 16px 24px;
+    background: rgba(0, 0, 0, 0.18);
+    backdrop-filter: none;
 }
 
 .search-dialog {
-    width: min(1100px, calc(100vw - 32px));
-    max-height: calc(100vh - 160px);
+    gap: 14px;
+    width: min(680px, 100%);
+    max-height: 70vh;
+    overflow: visible;
     border: 0;
-    border-radius: 28px;
-    background: var(--openai-surface);
-    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.32);
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+.search-dialog__panel,
+.search-suggestion {
+    border: 1px solid color-mix(in srgb, var(--openai-ink) 14%, transparent);
+    background: color-mix(in srgb, var(--openai-surface) 84%, transparent);
+    -webkit-backdrop-filter: blur(40px) saturate(180%);
+    backdrop-filter: blur(40px) saturate(180%);
+}
+
+.search-dialog__panel {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    border-radius: 30px;
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.34);
 }
 
 .search-dialog__input {
-    min-height: 68px;
-    gap: 0;
-    padding: 0 24px;
-    border-color: var(--openai-line);
+    flex: 0 0 auto;
+    min-height: 60px;
+    gap: 14px;
+    padding: 0 16px 0 20px;
+    border-bottom: 0;
 }
 
 .search-dialog__input input {
-    font-size: 20px;
-    line-height: 28px;
+    font-size: 22px;
+    line-height: 30px;
+}
+
+.search-dialog__input input::placeholder {
+    color: var(--openai-muted);
 }
 
 .search-dialog__close {
-    width: 40px;
-    height: 40px;
+    flex: 0 0 auto;
+    width: auto;
+    height: 28px;
+    padding: 0 10px;
     border-radius: 8px;
+    background: var(--openai-hover);
+    font: inherit;
+    font-size: 12px;
 }
 
 .search-dialog__results {
-    padding: 20px 24px 24px;
+    padding: 8px;
+    border-top: 1px solid color-mix(in srgb, var(--openai-ink) 12%, transparent);
 }
 
-.search-dialog__label {
-    margin: 0;
-    padding: 0;
-    color: var(--openai-muted);
+.search-dialog__empty {
+    padding: 16px 22px 20px;
+    border-top: 1px solid color-mix(in srgb, var(--openai-ink) 12%, transparent);
     font-size: 14px;
-    font-weight: 400;
-    line-height: 20px;
 }
 
 .search-suggestions {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
-    margin-top: 14px;
+    justify-content: center;
+    gap: 8px;
 }
 
 .search-suggestion {
     min-height: 40px;
-    padding: 0 14px;
-    border: 1px solid var(--openai-line);
+    padding: 0 16px;
     border-radius: 999px;
-    background: transparent;
     color: var(--openai-ink);
     font: inherit;
     font-size: 14px;
@@ -2188,11 +2216,24 @@ body {
 
 .search-suggestion:hover,
 .search-suggestion:focus-visible {
-    background: var(--openai-hover);
+    background: var(--openai-surface);
 }
 
 .search-result {
-    border-radius: 8px;
+    padding: 10px 14px;
+    border-radius: 14px;
+}
+
+.search-result:hover {
+    background: transparent;
+}
+
+.search-result[aria-selected="true"] {
+    background: var(--openai-hover);
+}
+
+.search-result__meta {
+    margin-top: 2px;
 }
 
 .search-dialog__footer {
@@ -2211,18 +2252,14 @@ body {
         padding: 80px 12px 12px;
     }
 
-    .search-dialog {
-        width: 100%;
-        border-radius: 20px;
-    }
-
     .search-dialog__input {
-        min-height: 60px;
-        padding: 0 16px;
+        min-height: 56px;
+        gap: 10px;
+        padding: 0 14px 0 16px;
     }
 
-    .search-dialog__results {
-        padding: 16px;
+    .search-dialog__input input {
+        font-size: 18px;
     }
 }
 
