@@ -7,6 +7,17 @@ series: "Effective Java"
 heroImage: "../effective-java.png"
 ---
 
+## 시작하며
+
+안녕하세요. 이 글은 『이펙티브 자바 3판』의 아이템 60 "정확한 답이 필요하다면 float와 double은 피하라"를 읽고 정리한 글입니다.
+
+1달러로 사탕을 사는 간단한 계산이 왜 틀릴까요? 이 글을 통해서
+
+1. `float`와 `double`이 정확한 계산에 맞지 않는 이유
+2. `BigDecimal`과 정수 타입을 쓰는 방법
+
+을 차례대로 살펴보겠습니다.
+
 
 대부분 소수점을 표현하고자 할 때는 int나 long을 사용한다.
 float와 double 타입은 넓은 범위의 수를 빠르게 정밀한 '근사치'로 계산하도록 세심하게 설계되었다.
@@ -81,3 +92,7 @@ public static void main(String[] args) {
 
 정확한 답이 필요한 계산에는 float와 double을 피하자.
 소수점 추적은 BigDecimal을 사용하거나, 정수 타입을 사용하자.
+
+## 마치며
+
+`float`와 `double`은 잘못된 타입이 아니라 근사치 계산에 맞춘 타입입니다. 금액처럼 정확해야 하는 값이라면 코드를 쓰기 전에 타입부터 골라야 합니다.
