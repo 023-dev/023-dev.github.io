@@ -647,3 +647,67 @@
     width: 100%;
   }
 }
+
+/* 시퀀스 시뮬레이터: 넓은 화면은 SVG, 좁은 화면은 단계 목록으로 보여 준다 */
+.bv-seq__step.is-playing {
+  animation: bv-seq-in 0.35s ease both;
+}
+
+@keyframes bv-seq-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.bv-sim .bv-seq__list {
+  display: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bv-sim .bv-seq__list li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  margin: 0;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--bv-border);
+}
+
+.bv-sim .bv-seq__list li:last-child {
+  border-bottom: 0;
+}
+
+.bv-seq__route {
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--bv-muted);
+}
+
+.bv-seq__label {
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--bv-ink);
+}
+
+.bv-seq__label--bad {
+  color: var(--bv-bad-ink);
+}
+
+@media (max-width: 640px) {
+  .bv-seq__diagram {
+    display: none;
+  }
+
+  .bv-sim .bv-seq__list {
+    display: block;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bv-seq__step.is-playing {
+    animation: none;
+  }
+}
