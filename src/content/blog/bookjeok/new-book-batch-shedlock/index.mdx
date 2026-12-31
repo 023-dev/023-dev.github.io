@@ -53,10 +53,15 @@ SELECT RELEASE_LOCK('new_book_import');
     <span>MySQL Named Lock 주요 함수와 반환값</span>
   </div>
   <div class="bv-info__body">
-    <p>네임드 락의 핵심은 두 내장 함수의 반환값과 세션 단위 동작 방식에 있습니다.</p>
+    <p>네임드 락의 핵심은 두 내장 함수의 반환값과 세션 단위 동작 방식에 있습니다. <a href="https://dev.mysql.com/doc/refman/9.7/en/locking-functions.html">MySQL 공식 문서</a>는 잠금이 풀리는 조건을 다음과 같이 설명합니다.</p>
+    <blockquote lang="en" cite="https://dev.mysql.com/doc/refman/9.7/en/locking-functions.html">
+      <p>A lock obtained with GET_LOCK() is released explicitly by executing RELEASE_LOCK() or implicitly when your session terminates (either normally or abnormally). Locks obtained with GET_LOCK() are not released when transactions commit or roll back.</p>
+    </blockquote>
+    <p>잠금은 직접 해제하거나 세션이 끝날 때 풀리고, 트랜잭션의 커밋이나 롤백으로는 풀리지 않는다는 뜻입니다.</p>
     <ul class="bv-info__list">
       <li><code>GET_LOCK(str, timeout)</code>: 입력받은 문자열 이름(<code>str</code>)으로 <code>timeout</code>초 동안 잠금 획득을 시도합니다. 획득에 성공하면 <code>1</code>, 지정한 시간 동안 다른 세션이 잠금을 놓지 않아 실패하면 <code>0</code>, 에러가 발생하면 <code>NULL</code>을 반환합니다. 배치 스케줄러는 이미 다른 인스턴스가 실행 중일 때 줄 서서 기다릴 필요가 없으므로 <code>timeout</code>을 <code>0</code>으로 주어 실패 즉시 건너뛰게 만들 수 있습니다.</li>
       <li><code>RELEASE_LOCK(str)</code>: 지정한 문자열 이름의 잠금을 해제합니다. 정상적으로 해제되면 <code>1</code>을 반환하지만, 잠금을 획득했던 세션이 아닌 다른 세션에서 호출하면 해제되지 않고 <code>0</code>을 반환하며, 존재하지 않는 잠금이면 <code>NULL</code>을 반환합니다.</li>
+      <li>잠금 이름: 최대 64자이고, MySQL 서버 전체에서 공유됩니다. 다른 애플리케이션과 이름이 겹치지 않도록 공식 문서는 <code>app_name.str</code>처럼 애플리케이션 이름을 앞에 붙이는 방법을 안내합니다.</li>
     </ul>
   </div>
 </div>
