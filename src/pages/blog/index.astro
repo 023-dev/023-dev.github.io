@@ -12,22 +12,14 @@ const allTags = [...new Set(posts.flatMap((post) => post.data.tags ?? []))].sort
 <BaseLayout
 	title="All posts · 023 DEV"
 	description="023 DEV에 공개된 모든 기술 글 목록입니다."
-	canonical="/"
-	noindex={true}
+	canonical="/blog/"
 	wide={true}
 >
 	<section class="blog-archive">
-		<p class="page-kicker">BLOG / ALL POSTS</p>
-		<div class="archive-header">
-			<div>
-				<h1 class="page-title">All posts</h1>
-				<p class="page-lede">023 DEV에 공개된 모든 글입니다.</p>
-			</div>
-			<p class="archive-count">{posts.length} posts</p>
-		</div>
+		<h1 class="sr-only">023 tech 블로그 글 목록</h1>
 
 		<nav class="archive-toolbar" aria-label="주제 필터">
-			<a href="/" class="topic-chip is-active" aria-current="page">All posts</a>
+			<a href="/blog/" class="topic-chip is-active" aria-current="page">All posts</a>
 			{allTags.map((tag) => (
 				<a href={`/tags/${tag.toLowerCase()}/`} class="topic-chip">{tag}</a>
 			))}

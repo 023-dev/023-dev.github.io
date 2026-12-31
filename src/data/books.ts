@@ -7,7 +7,7 @@ import operatingSystemConcepts from "../assets/books/operating-system-concepts.j
 import optimizingJava from "../assets/books/optimizing-java.jpg";
 import realMysql from "../assets/books/real-mysql.jpg";
 
-interface Book {
+export interface Book {
 	title: string;
 	cover: ImageMetadata;
 	/** 책을 읽고 쓴 글의 slug. 없으면 표지만 보여 준다. */

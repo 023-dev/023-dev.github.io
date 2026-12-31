@@ -1,12 +1,14 @@
 ---
 import { getCollection } from "astro:content";
 import BaseLayout from "../layouts/BaseLayout.astro";
+import BookGrid from "../components/BookGrid.astro";
 import PostListItem from "../components/PostListItem.astro";
+import { books } from "../data/books";
 
-const posts = (await getCollection("blog"))
+const recentPosts = (await getCollection("blog"))
 	.filter((post) => post.data.visible !== false)
-	.sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf());
-const allTags = [...new Set(posts.flatMap((post) => post.data.tags ?? []))].sort();
+	.sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf())
+	.slice(0, 5);
 const description =
 	"Java, Spring, 백엔드 아키텍처와 안정적인 소프트웨어를 만드는 기술 기록 — 023 DEV.";
 const siteUrl = new URL("/", Astro.site ?? Astro.url).toString();
@@ -43,22 +45,37 @@ const homeJsonLd = {
 ---
 
 <BaseLayout title="023 tech · Tech Blog" {description} canonical="/" jsonLd={homeJsonLd} wide={true}>
-	<section class="blog-archive">
-		<h1 class="sr-only">023 tech 블로그 글 목록</h1>
+	<div class="blog-home">
+		<h1 class="sr-only">023 tech 블로그</h1>
 
-		<nav class="archive-toolbar" aria-label="주제 필터">
-			<a href="/" class="topic-chip is-active" aria-current="page">All posts</a>
-			{allTags.map((tag) => (
-				<a href={`/tags/${tag.toLowerCase()}/`} class="topic-chip">{tag}</a>
-			))}
-		</nav>
-
-		{posts.length > 0 ? (
+		<section>
+			<div class="section-heading">
+				<h2>최근 글</h2>
+				<a href="/blog/">전체 글 보기 →</a>
+			</div>
 			<ul class="post-list">
-				{posts.map((post) => <PostListItem post={post} />)}
+				{recentPosts.map((post) => <PostListItem post={post} />)}
 			</ul>
-		) : (
-			<p class="empty-state">아직 공개된 글이 없습니다.</p>
-		)}
-	</section>
+		</section>
+
+		<section class="home-books">
+			<div class="section-heading">
+				<h2>읽은 책</h2>
+				<a href="/books/">전체 책 보기 →</a>
+			</div>
+			<BookGrid books={books.slice(0, 4)} />
+		</section>
+	</div>
 </BaseLayout>
+
+<style>
+	.blog-home > section:first-of-type .section-heading {
+		margin-top: 0;
+		padding-top: 0;
+		border-top: 0;
+	}
+
+	.home-books {
+		--book-columns: 4;
+	}
+</style>

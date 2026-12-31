@@ -1,14 +1,7 @@
 ---
-import { Image } from "astro:assets";
-import { getCollection } from "astro:content";
 import BaseLayout from "../layouts/BaseLayout.astro";
+import BookGrid from "../components/BookGrid.astro";
 import { books } from "../data/books";
-
-const publicSlugs = new Set(
-	(await getCollection("blog"))
-		.filter((post) => post.data.visible !== false)
-		.map((post) => post.slug as string),
-);
 ---
 
 <BaseLayout
@@ -19,24 +12,7 @@ const publicSlugs = new Set(
 >
 	<section class="books">
 		<h1 class="page-title">Books</h1>
-		<ul class="book-grid">
-			{books.map(({ title, cover, post }) => {
-				const href = post && publicSlugs.has(post) ? `/blog/${post}/` : undefined;
-				const Tag = href ? "a" : "div";
-				return (
-					<li>
-						<Tag class="book" href={href}>
-							<span class="book-pages" />
-							<span class="book-leaf book-leaf--back" />
-							<span class="book-leaf book-leaf--front" />
-							<span class="book-cover">
-								<Image src={cover} alt={title} widths={[240, 480, 600]} sizes="(max-width: 767px) 42vw, 210px" />
-							</span>
-						</Tag>
-					</li>
-				);
-			})}
-		</ul>
+		<BookGrid books={books} />
 	</section>
 </BaseLayout>
 
@@ -46,111 +22,7 @@ const publicSlugs = new Set(
 		margin: 0 auto;
 	}
 
-	.book-grid {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		align-items: end;
-		gap: 48px;
-		margin: 48px 0 0;
-		padding: 0;
-		list-style: none;
-	}
-
-	.book {
-		--book-edge: rgba(0, 0, 0, 0.14);
-		--book-ease: 0.55s cubic-bezier(0.22, 1, 0.36, 1);
-		position: relative;
-		display: block;
-		border-radius: 2px 6px 6px 2px;
-		perspective: 1600px;
-	}
-
-	:global(:root[data-theme="dark"]) .book {
-		--book-edge: rgba(255, 255, 255, 0.22);
-	}
-
-	.book:focus-visible {
-		outline: 2px solid var(--openai-ink);
-		outline-offset: 6px;
-	}
-
-	.book-pages,
-	.book-leaf {
-		position: absolute;
-		top: 1.5%;
-		bottom: 1.5%;
-		left: 0;
-		border-radius: 1px 5px 5px 1px;
-	}
-
-	.book-pages {
-		right: 2px;
-		background: repeating-linear-gradient(to left, #c9c9c5 0 1px, #fff 1px 3px);
-		box-shadow: 10px 30px 36px -10px rgba(0, 0, 0, 0.25);
-	}
-
-	.book-leaf {
-		right: 4px;
-		background: linear-gradient(to right, #efece5, #fffefb 12%);
-		box-shadow: 2px 2px 6px -2px rgba(0, 0, 0, 0.18);
-	}
-
-	.book-leaf,
-	.book-cover {
-		transform-origin: left center;
-		transition: transform var(--book-ease);
-	}
-
-	.book-cover {
-		position: relative;
-		display: block;
-		overflow: hidden;
-		border-radius: 2px 6px 6px 2px;
-		box-shadow: 6px 6px 18px -2px rgba(0, 0, 0, 0.2);
-	}
-
-	.book-cover img {
-		display: block;
-		width: 100%;
-		height: auto;
-	}
-
-	/* 책등 접힘선과 테두리. 흰 표지도 배경과 구분된다. */
-	.book-cover::after {
-		position: absolute;
-		inset: 0;
-		border-radius: inherit;
-		background: linear-gradient(to right, transparent 8px, rgba(0, 0, 0, 0.08) 8px 10px, rgba(255, 255, 255, 0.2) 10px, transparent 30px);
-		box-shadow: inset 0 0 0 1px var(--book-edge);
-		content: "";
-	}
-
-	a.book:is(:hover, :focus-visible) .book-cover,
-	a.book:is(:hover, :focus-visible) .book-leaf--front {
-		transform: rotateY(-32deg);
-	}
-
-	a.book:is(:hover, :focus-visible) .book-leaf--front {
-		transition-delay: 0.05s;
-	}
-
-	a.book:is(:hover, :focus-visible) .book-leaf--back {
-		transform: rotateY(-20deg);
-		transition-delay: 0.1s;
-	}
-
-	@media (max-width: 767px) {
-		.book-grid {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-			gap: 32px 28px;
-			margin-top: 32px;
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.book-leaf,
-		.book-cover {
-			transition: none;
-		}
+	.page-title {
+		margin-bottom: 40px;
 	}
 </style>

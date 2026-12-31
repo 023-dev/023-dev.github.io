@@ -27,7 +27,7 @@ export default defineConfig({
 
   integrations: [
     sitemap({
-      filter: (page) => !page.endsWith('/blog/') && !page.includes('/api/'),
+      filter: (page) => !page.includes('/api/'),
     }),
     mdx(),
     react(),
