@@ -147,7 +147,7 @@
     }
 
     .prose li::marker {
-        color: var(--text-body) !important;
+        color: currentColor !important;
         font-weight: 400;
         /* Uber numbers are usually normal weight */
     }
