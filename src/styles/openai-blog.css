@@ -1149,6 +1149,18 @@ body {
     gap: clamp(12px, 1.3vw, 24px);
 }
 
+.header-link {
+    padding: 10px 4px;
+    color: var(--openai-ink);
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: -0.16px;
+}
+
+.header-link:hover {
+    color: var(--openai-muted);
+}
+
 .header-dashboard {
     display: inline-flex;
     align-items: center;
