@@ -1,0 +1,36 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import PostListItem from "../../components/PostListItem.astro";
+import { books } from "../../data/books";
+import { getBookPosts } from "../../utils/bookPosts";
+
+export async function getStaticPaths() {
+	const paths = await Promise.all(
+		books.map(async (book) => ({
+			params: { slug: book.slug },
+			props: { book, posts: await getBookPosts(book) },
+		})),
+	);
+	return paths.filter(({ props }) => props.posts.length > 0);
+}
+
+const { book, posts } = Astro.props;
+---
+
+<BaseLayout
+	title={`${book.title} · 023 DEV`}
+	description={`『${book.title}』 책을 읽고 정리한 글 모음 (${posts.length}편) — 023 DEV.`}
+	canonical={`/books/${book.slug}/`}
+	wide={true}
+>
+	<section class="blog-archive">
+		<a href="/books/" class="article-back">← Books</a>
+		<div class="archive-header">
+			<h1 class="page-title">{book.title}</h1>
+			<p class="archive-count">{posts.length} posts</p>
+		</div>
+		<ul class="post-list">
+			{posts.map((post) => <PostListItem post={post} />)}
+		</ul>
+	</section>
+</BaseLayout>

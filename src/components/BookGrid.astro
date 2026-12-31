@@ -1,23 +1,20 @@
 ---
 import { Image } from "astro:assets";
-import { getCollection } from "astro:content";
 import type { Book } from "../data/books";
+import { getBookPosts } from "../utils/bookPosts";
 
 interface Props {
 	books: Book[];
 }
 
-const { books } = Astro.props;
-const publicSlugs = new Set(
-	(await getCollection("blog"))
-		.filter((post) => post.data.visible !== false)
-		.map((post) => post.slug as string),
+const items = await Promise.all(
+	Astro.props.books.map(async (book) => ({ ...book, hasPosts: (await getBookPosts(book)).length > 0 })),
 );
 ---
 
 <ul class="book-grid">
-	{books.map(({ title, cover, post }) => {
-		const href = post && publicSlugs.has(post) ? `/blog/${post}/` : undefined;
+	{items.map(({ slug, title, cover, hasPosts }) => {
+		const href = hasPosts ? `/books/${slug}/` : undefined;
 		const Tag = href ? "a" : "div";
 		return (
 			<li>

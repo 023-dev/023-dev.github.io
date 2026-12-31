@@ -3,6 +3,7 @@ visible: true
 title: "이 이름(Naming)이 최선인가?"
 date: 2025-09-07 02:00:00
 tags: ["Engineering", "Backend"]
+series: "개발자의 글쓰기"
 heroImage: "./image.jpg"
 ---
 
