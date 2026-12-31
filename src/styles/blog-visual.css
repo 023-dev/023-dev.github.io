@@ -711,3 +711,16 @@
     animation: none;
   }
 }
+
+/* 세 방식 비교: 좁은 화면에서는 한 열로 쌓아 글자 크기를 유지한다 */
+.bv-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+@media (max-width: 640px) {
+  .bv-grid-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

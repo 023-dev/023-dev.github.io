@@ -1,6 +1,6 @@
 ---
 visible: true
-title: "멀티 인스턴스 환경에서 SSE를 활용한 안정적인 알림 구조 설계하기"
+title: "멀티 인스턴스 환경에서 안정적인 알림 구조 설계하기"
 description: "단일 인스턴스에서 잘 동작하던 SSE 알림이 멀티 인스턴스와 트랜잭션 경계에서 누락되거나 롤백 뒤 잘못 전송되던 문제를 해결합니다."
 heroImage: "./thumbnail.png"
 date: 2026-12-02 08:58:02
@@ -18,7 +18,7 @@ import NotificationPubSubSimulator from "../../../../components/visual/simulator
 
 안녕하세요. 최근 진행하고 있는 프로젝트에서 온라인 서점의 실시간 사용자 알림 기능을 개발하고 있습니다. 처음에는 브라우저가 정해진 주기로 새 알림을 묻는 숏 폴링(Short Polling)을 전제로 목록 조회 API를 만들었습니다. 하지만 주기를 길게 잡으면 알림이 늦고, 짧게 잡으면 새 알림이 없어도 조회가 쌓였습니다. 그래서 서버가 열린 HTTP 연결로 이벤트를 보내는 SSE(Server-Sent Events)를 같은 조건에서 폴링과 비교한 뒤, 서버의 알림 전달 방식을 SSE로 전환했습니다.
 
-단일 인스턴스에서 진행한 비교 시험에서는 생성한 알림 600건을 모두 목록에서 확인했습니다. 하지만 무중단 운영을 위해 애플리케이션 인스턴스를 두 개 이상으로 늘리고 트랜잭션 예외 시나리오를 검증함에 따라 두 가지 문제가 발생하기 시작했습니다. 사용자가 연결된 인스턴스와 다른 인스턴스에서 만든 알림은 브라우저에 실시간으로 전달되지 않았고, 반대로 DB 트랜잭션이 롤백된 상황에서 화면에만 새 알림 배지가 먼저 뜨는 불일치 현상이 확인되었습니다. 멀티 인스턴스 환경에서 반복되던 `SSE 알림 누락과 트랜잭션 경계 불일치 문제`, 그리고 브로커 일시 단절 구간의 복구까지 해결한 여정을 소개하려 합니다.
+하지만 무중단 운영을 위해 애플리케이션 인스턴스를 두 개 이상으로 늘리고 트랜잭션 예외 시나리오를 검증함에 따라 두 가지 문제가 발생하기 시작했습니다. 사용자가 연결된 인스턴스와 다른 인스턴스에서 만든 알림은 브라우저에 실시간으로 전달되지 않았고, 반대로 DB 트랜잭션이 롤백된 상황에서 화면에만 새 알림 배지가 먼저 뜨는 불일치 현상이 확인되었습니다. 멀티 인스턴스 환경에서 반복되던 `SSE 알림 누락과 트랜잭션 경계 불일치 문제`, 그리고 브로커 일시 단절 구간의 복구까지 해결한 여정을 소개하려 합니다.
 
 메시지를 디스크에 보관하지 않는 가벼운 Redis Pub/Sub을 사용하면서도, 브로커 연결이 10초 동안 끊겼다 돌아왔을 때 놓친 알림을 어떻게 다시 확인할 수 있을까요?
 
@@ -31,15 +31,122 @@ import NotificationPubSubSimulator from "../../../../components/visual/simulator
 
 ## 폴링에서 SSE로 넘어간 이유
 
-첫 구조는 단순했습니다. 서버는 최근 알림 20개와 안 읽은 개수를 반환하고, 얼마나 자주 물어볼지는 클라이언트가 정합니다. 연결을 오래 붙잡지 않으므로 인스턴스가 늘어나도 어느 쪽이 응답하든 결과가 같습니다. 알림이 조금 늦어도 괜찮고 접속자가 많지 않다면 지금도 충분히 쓸 만한 방식입니다.
+브라우저가 새 알림을 알아내는 방법은 요청을 언제 보내고 응답을 언제 끝내느냐에 따라 달라집니다. HTTP만으로 구현할 수 있는 세 방식을 나란히 놓으면 차이가 드러납니다.
+
+<figure class="bv-figure">
+  <div class="bv-header">
+   <p class="bv-title">숏 폴링·롱 폴링·SSE의 요청과 응답 흐름</p>
+   <p class="bv-subtitle">원 안의 A와 B는 새 알림이 생긴 시점이고, 서버 쪽 세로 막대는 응답을 열어 둔 시간입니다.</p>
+  </div>
+  <div class="bv-grid-3">
+   <svg class="bv-svg" viewBox="0 15 234 362" role="img" aria-label="숏 폴링 시퀀스. 브라우저가 정한 주기마다 요청하므로, 알림이 생겨도 다음 요청까지 기다린다">
+   <rect x="1" y="16" width="232" height="360" rx="12" fill="var(--bv-group)" stroke="var(--bv-border)" />
+   <text x="19" y="44" fill="var(--bv-ink)" font-size="13" font-weight="700">숏 폴링</text>
+   <text x="19" y="63" fill="var(--bv-muted)" font-size="11">주기마다 묻고 바로 답을 받는다</text>
+   <line x1="45" y1="106" x2="45" y2="360" stroke="var(--bv-border-strong)" stroke-width="1.5" />
+   <rect x="14" y="78" width="62" height="28" rx="8" fill="var(--bv-node)" stroke="var(--bv-border-strong)" />
+   <text x="45" y="96" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="600">브라우저</text>
+   <line x1="177" y1="106" x2="177" y2="360" stroke="var(--bv-border-strong)" stroke-width="1.5" />
+   <rect x="146" y="78" width="62" height="28" rx="8" fill="var(--bv-node)" stroke="var(--bv-border-strong)" />
+   <text x="177" y="96" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="600">서버</text>
+   <text x="111" y="126" text-anchor="middle" fill="var(--bv-ink)" font-size="11" font-weight="600">새 알림 있나요?</text>
+   <line x1="50" y1="132" x2="170" y2="132" stroke="var(--bv-ink)" stroke-width="1.5" />
+   <path d="M163 127.5 L170 132 L163 136.5" fill="none" stroke="var(--bv-ink)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+   <text x="111" y="152" text-anchor="middle" fill="var(--bv-ink)" font-size="11" font-weight="600">없음</text>
+   <line x1="170" y1="158" x2="50" y2="158" stroke="var(--bv-ink)" stroke-width="1.5" stroke-dasharray="4 4" />
+   <path d="M57 153.5 L50 158 L57 162.5" fill="none" stroke="var(--bv-ink)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+   <text x="55" y="187" fill="var(--bv-muted)" font-size="11">정한 주기만큼 대기</text>
+   <text x="111" y="212" text-anchor="middle" fill="var(--bv-ink)" font-size="11" font-weight="600">새 알림 있나요?</text>
+   <line x1="50" y1="218" x2="170" y2="218" stroke="var(--bv-ink)" stroke-width="1.5" />
+   <path d="M163 213.5 L170 218 L163 222.5" fill="none" stroke="var(--bv-ink)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+   <text x="111" y="238" text-anchor="middle" fill="var(--bv-ink)" font-size="11" font-weight="600">알림 A</text>
+   <line x1="170" y1="244" x2="50" y2="244" stroke="var(--bv-ink)" stroke-width="1.5" stroke-dasharray="4 4" />
+   <path d="M57 239.5 L50 244 L57 248.5" fill="none" stroke="var(--bv-ink)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+   <text x="55" y="277" fill="var(--bv-muted)" font-size="11">정한 주기만큼 대기</text>
+   <text x="111" y="302" text-anchor="middle" fill="var(--bv-ink)" font-size="11" font-weight="600">새 알림 있나요?</text>
+   <line x1="50" y1="308" x2="170" y2="308" stroke="var(--bv-ink)" stroke-width="1.5" />
+   <path d="M163 303.5 L170 308 L163 312.5" fill="none" stroke="var(--bv-ink)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+   <text x="111" y="328" text-anchor="middle" fill="var(--bv-ink)" font-size="11" font-weight="600">알림 B</text>
+   <line x1="170" y1="334" x2="50" y2="334" stroke="var(--bv-ink)" stroke-width="1.5" stroke-dasharray="4 4" />
+   <path d="M57 329.5 L50 334 L57 338.5" fill="none" stroke="var(--bv-ink)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+   <circle cx="203" cy="182" r="10" fill="var(--bv-node)" stroke="var(--bv-muted)" stroke-width="1.5" />
+   <text x="203" y="186" text-anchor="middle" fill="var(--bv-ink)" font-size="11" font-weight="700">A</text>
+   <circle cx="203" cy="272" r="10" fill="var(--bv-node)" stroke="var(--bv-muted)" stroke-width="1.5" />
+   <text x="203" y="276" text-anchor="middle" fill="var(--bv-ink)" font-size="11" font-weight="700">B</text>
+   </svg>
+   <svg class="bv-svg" viewBox="0 15 234 362" role="img" aria-label="롱 폴링 시퀀스. 서버가 알림이 생길 때까지 응답을 미루고, 응답이 끝나면 브라우저가 다시 요청한다">
+   <rect x="1" y="16" width="232" height="360" rx="12" fill="var(--bv-group)" stroke="var(--bv-border)" />
+   <text x="19" y="44" fill="var(--bv-ink)" font-size="13" font-weight="700">롱 폴링</text>
+   <text x="19" y="63" fill="var(--bv-muted)" font-size="11">알림이 생길 때까지 답을 미룬다</text>
+   <line x1="45" y1="106" x2="45" y2="360" stroke="var(--bv-border-strong)" stroke-width="1.5" />
+   <rect x="14" y="78" width="62" height="28" rx="8" fill="var(--bv-node)" stroke="var(--bv-border-strong)" />
+   <text x="45" y="96" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="600">브라우저</text>
+   <line x1="177" y1="106" x2="177" y2="360" stroke="var(--bv-border-strong)" stroke-width="1.5" />
+   <rect x="146" y="78" width="62" height="28" rx="8" fill="var(--bv-node)" stroke="var(--bv-border-strong)" />
+   <text x="177" y="96" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="600">서버</text>
+   <rect x="172" y="132" width="10" height="50" rx="3" fill="var(--bv-node)" stroke="var(--bv-muted)" />
+   <rect x="172" y="212" width="10" height="60" rx="3" fill="var(--bv-node)" stroke="var(--bv-muted)" />
+   <rect x="172" y="302" width="10" height="50" rx="3" fill="var(--bv-node)" stroke="var(--bv-muted)" />
+   <text x="111" y="126" text-anchor="middle" fill="var(--bv-ink)" font-size="11" font-weight="600">새 알림 있나요?</text>
+   <line x1="50" y1="132" x2="170" y2="132" stroke="var(--bv-ink)" stroke-width="1.5" />
+   <path d="M163 127.5 L170 132 L163 136.5" fill="none" stroke="var(--bv-ink)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+   <text x="111" y="176" text-anchor="middle" fill="var(--bv-ink)" font-size="11" font-weight="600">알림 A, 응답 종료</text>
+   <line x1="170" y1="182" x2="50" y2="182" stroke="var(--bv-ink)" stroke-width="1.5" stroke-dasharray="4 4" />
+   <path d="M57 177.5 L50 182 L57 186.5" fill="none" stroke="var(--bv-ink)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+   <text x="111" y="206" text-anchor="middle" fill="var(--bv-ink)" font-size="11" font-weight="600">다시 요청</text>
+   <line x1="50" y1="212" x2="170" y2="212" stroke="var(--bv-ink)" stroke-width="1.5" />
+   <path d="M163 207.5 L170 212 L163 216.5" fill="none" stroke="var(--bv-ink)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+   <text x="111" y="266" text-anchor="middle" fill="var(--bv-ink)" font-size="11" font-weight="600">알림 B, 응답 종료</text>
+   <line x1="170" y1="272" x2="50" y2="272" stroke="var(--bv-ink)" stroke-width="1.5" stroke-dasharray="4 4" />
+   <path d="M57 267.5 L50 272 L57 276.5" fill="none" stroke="var(--bv-ink)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+   <text x="111" y="296" text-anchor="middle" fill="var(--bv-ink)" font-size="11" font-weight="600">다시 요청</text>
+   <line x1="50" y1="302" x2="170" y2="302" stroke="var(--bv-ink)" stroke-width="1.5" />
+   <path d="M163 297.5 L170 302 L163 306.5" fill="none" stroke="var(--bv-ink)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+   <circle cx="203" cy="182" r="10" fill="var(--bv-node)" stroke="var(--bv-muted)" stroke-width="1.5" />
+   <text x="203" y="186" text-anchor="middle" fill="var(--bv-ink)" font-size="11" font-weight="700">A</text>
+   <circle cx="203" cy="272" r="10" fill="var(--bv-node)" stroke="var(--bv-muted)" stroke-width="1.5" />
+   <text x="203" y="276" text-anchor="middle" fill="var(--bv-ink)" font-size="11" font-weight="700">B</text>
+   </svg>
+   <svg class="bv-svg" viewBox="0 15 234 362" role="img" aria-label="SSE 시퀀스. 한 번 연결한 응답을 열어 둔 채 알림이 생길 때마다 이벤트를 보낸다">
+   <rect x="1" y="16" width="232" height="360" rx="12" fill="var(--bv-group)" stroke="var(--bv-border)" />
+   <text x="19" y="44" fill="var(--bv-ink)" font-size="13" font-weight="700">SSE</text>
+   <text x="19" y="63" fill="var(--bv-muted)" font-size="11">응답 하나를 열어 두고 이어서 보낸다</text>
+   <line x1="45" y1="106" x2="45" y2="360" stroke="var(--bv-border-strong)" stroke-width="1.5" />
+   <rect x="14" y="78" width="62" height="28" rx="8" fill="var(--bv-node)" stroke="var(--bv-border-strong)" />
+   <text x="45" y="96" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="600">브라우저</text>
+   <line x1="177" y1="106" x2="177" y2="360" stroke="var(--bv-border-strong)" stroke-width="1.5" />
+   <rect x="146" y="78" width="62" height="28" rx="8" fill="var(--bv-node)" stroke="var(--bv-border-strong)" />
+   <text x="177" y="96" text-anchor="middle" fill="var(--bv-ink)" font-size="11.5" font-weight="600">서버</text>
+   <rect x="172" y="132" width="10" height="220" rx="3" fill="var(--bv-node)" stroke="var(--bv-muted)" />
+   <text x="111" y="126" text-anchor="middle" fill="var(--bv-ink)" font-size="11" font-weight="600">스트림 연결</text>
+   <line x1="50" y1="132" x2="170" y2="132" stroke="var(--bv-ink)" stroke-width="1.5" />
+   <path d="M163 127.5 L170 132 L163 136.5" fill="none" stroke="var(--bv-ink)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+   <text x="111" y="176" text-anchor="middle" fill="var(--bv-ink)" font-size="11" font-weight="600">이벤트 A</text>
+   <line x1="170" y1="182" x2="50" y2="182" stroke="var(--bv-ink)" stroke-width="1.5" stroke-dasharray="4 4" />
+   <path d="M57 177.5 L50 182 L57 186.5" fill="none" stroke="var(--bv-ink)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+   <text x="111" y="266" text-anchor="middle" fill="var(--bv-ink)" font-size="11" font-weight="600">이벤트 B</text>
+   <line x1="170" y1="272" x2="50" y2="272" stroke="var(--bv-ink)" stroke-width="1.5" stroke-dasharray="4 4" />
+   <path d="M57 267.5 L50 272 L57 276.5" fill="none" stroke="var(--bv-ink)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+   <text x="55" y="322" fill="var(--bv-muted)" font-size="11">연결 유지</text>
+   <circle cx="203" cy="182" r="10" fill="var(--bv-node)" stroke="var(--bv-muted)" stroke-width="1.5" />
+   <text x="203" y="186" text-anchor="middle" fill="var(--bv-ink)" font-size="11" font-weight="700">A</text>
+   <circle cx="203" cy="272" r="10" fill="var(--bv-node)" stroke="var(--bv-muted)" stroke-width="1.5" />
+   <text x="203" y="276" text-anchor="middle" fill="var(--bv-ink)" font-size="11" font-weight="700">B</text>
+   </svg>
+  </div>
+</figure>
+
+**숏 폴링(Short Polling)**은 정해진 주기마다 요청을 보내고, 서버는 새 알림이 없어도 바로 응답합니다. 첫 구조도 이 방식이었습니다. 서버는 최근 알림 20개와 안 읽은 개수를 반환하고, 얼마나 자주 물어볼지는 클라이언트가 정합니다. 연결을 오래 붙잡지 않으므로 인스턴스가 늘어나도 어느 쪽이 응답하든 결과가 같습니다. 알림이 조금 늦어도 괜찮고 접속자가 많지 않다면 지금도 충분히 쓸 만한 방식입니다.
 
 문제는 주기를 정할 때 드러납니다. 알림은 두 조회 사이의 아무 때나 생기므로 평균적으로 주기의 절반을 기다립니다. 30초마다 묻는다면 약 15초, 운이 나쁘면 30초 가까이 늦습니다. 그렇다면 주기를 5초로 줄이면 되지 않을까요?
 
 지연은 줄어들지만 조회 수가 그만큼 늘어납니다. 1,000명이 10분 동안 30초마다 물으면 20,000번, 5초마다 물으면 120,000번입니다. 이 횟수는 새 알림이 몇 건인지와 관계없이 **접속자 수와 주기만으로 결정됩니다.** 인스턴스를 늘려도 조회는 같은 데이터베이스로 모이므로 부담이 사라지지 않습니다.
 
-필요한 것은 더 좋은 주기가 아니라, 알림이 생겼을 때만 조회하게 하는 신호였습니다. 새 데이터가 생길 때까지 서버가 응답을 미루는 롱 폴링(Long Polling)도 이 조건을 만족합니다. 하지만 알림을 한 번 전달하면 응답이 끝나므로 클라이언트가 다시 요청해야 하고, 그 사이에 생긴 알림을 이어받는 처리도 따로 필요합니다. 대기하는 동안 연결을 붙잡는 비용은 SSE와 다르지 않습니다.
+HTTP 폴링과 스트리밍을 정리한 [RFC 6202](https://www.rfc-editor.org/rfc/rfc6202.html#section-2.1)도 숏 폴링의 자원 소모가 허용할 지연 시간에 크게 좌우된다고 설명합니다. 필요한 것은 더 좋은 주기가 아니라, 알림이 생겼을 때만 조회하게 하는 신호였습니다.
 
-반대로 WebSocket은 양쪽이 자유롭게 메시지를 주고받는 채팅이나 공동 편집에 어울립니다. 알림은 서버에서 브라우저 방향으로만 흐르고, 읽음 처리는 기존 HTTP API로 충분하므로 양방향 프로토콜까지는 필요하지 않습니다. HTTP 응답 하나를 열어 둔 채 서버가 이벤트를 이어서 보내는 SSE가 가장 단순한 선택이었습니다. 다만 연결을 계속 유지하는 비용이 새로 생기므로, 조회를 줄인 만큼 이득인지 먼저 측정했습니다.
+**롱 폴링(Long Polling)**은 새 알림이 생기거나 제한 시간이 될 때까지 서버가 응답을 미룹니다. 빈 응답이 줄고 알림도 바로 도착합니다. 하지만 알림을 한 번 전달하면 응답이 끝나므로 클라이언트가 다시 요청해야 하고, 그 사이에 생긴 알림을 이어받는 처리도 따로 필요합니다. 대기하는 동안 연결을 붙잡는 비용은 SSE와 다르지 않습니다.
+
+**SSE(Server-Sent Events)**는 한 번 맺은 연결의 응답을 끝내지 않고, 알림이 생길 때마다 서버가 이벤트를 이어서 보냅니다. 브라우저는 `EventSource`라는 표준 API로 이벤트를 받고, 연결이 끊기면 자동으로 다시 연결합니다. 양쪽이 자유롭게 메시지를 주고받는 WebSocket은 채팅이나 공동 편집에 어울립니다. 알림은 서버에서 브라우저 방향으로만 흐르고 읽음 처리는 기존 HTTP API로 충분하므로, SSE가 가장 단순한 선택이었습니다. 다만 연결을 계속 유지하는 비용이 새로 생기므로, 조회를 줄인 만큼 이득인지 먼저 측정했습니다.
 
 전환을 결정하기 전에 격리된 환경에서 시험용 SSE 구현으로 비교했습니다. 단일 인스턴스에 가상 사용자 1,000명을 두고 전체에서 초당 1건씩 알림을 만들었습니다. 2분 동안 예열한 뒤 10분을 측정했고, 30초 폴링과 5초 폴링, SSE를 한 번씩 실행했습니다. SSE 쪽은 알림 ID를 받은 사용자가 기존 목록 API를 다시 조회하게 했습니다. 지연은 알림 생성 요청을 시작한 순간부터 그 알림이 사용자의 목록에 보일 때까지로 정의해, 저장과 커밋에 걸린 시간까지 포함했습니다.
 
@@ -100,15 +207,77 @@ import NotificationPubSubSimulator from "../../../../components/visual/simulator
 
 SSE가 모든 지표에서 앞선 것도 아닙니다. 연결 1,000개를 유지하는 동안 힙 메모리 최대치는 232MiB에서 354MiB로 늘었습니다(③). 목록 응답 시간의 p95도 30초 폴링의 21ms보다 느린 184ms였습니다. 새 알림은 600건인데 조회가 4,492회나 발생한 이유도 살펴봐야 했습니다. 초당 1회 수준이던 목록 조회가 약 3분마다 21회 안팎까지 치솟았는데, 만료된 연결들이 비슷한 시점에 다시 연결되면서 목록을 새로 조회했기 때문입니다. 연결 수가 더 많다면 재연결 시점을 흩어 놓는 처리가 필요합니다.
 
-목록을 다시 조회하는 과정이 왜 필요한지 보여 주는 결과도 있었습니다. SSE로 보낸 이벤트 중 4건은 클라이언트에서 관측되지 않았고, 해당 알림은 재연결 후 목록 조회에서 확인됐습니다. 원인은 밝히지 못했지만, 이벤트에만 의존했다면 놓쳤을 알림입니다. **SSE는 조회할 시점을 알리고, 원본은 목록에서 확인하는 구조**가 필요한 이유입니다.
+이 시험은 조건마다 한 번씩만 실행했고, 1만 명 규모는 부하 발생기까지 함께 느려져 공정하게 비교하지 못했습니다. 이후 완성한 구현으로 다시 측정한 값도 아니므로, 이 수치를 운영 환경의 성능이나 수용량으로 해석할 수는 없습니다. 그래도 1,000명 조건에서 지연과 조회 수를 함께 줄인다는 점은 확인했으므로 SSE로 전환하기로 했습니다. 그렇다면 스프링에서 이 연결은 어떤 구조로 유지되고, 인스턴스가 늘어나면 무엇이 달라질까요?
 
-이 시험은 조건마다 한 번씩만 실행했고, 1만 명 규모는 부하 발생기까지 함께 느려져 공정하게 비교하지 못했습니다. 이후 완성한 구현으로 다시 측정한 값도 아니므로, 이 수치를 운영 환경의 성능이나 수용량으로 해석할 수는 없습니다. 그래도 1,000명 조건에서 지연과 조회 수를 함께 줄인다는 점은 확인했으므로 SSE로 전환하기로 했습니다. 이제 남은 문제는 신호를 언제 보내고, 연결이 다른 인스턴스에 있을 때 어떻게 전달하느냐였습니다.
+## SseEmitter의 구조와 인스턴스 경계
 
-## 트랜잭션 롤백과 인스턴스 메모리 경계
+Spring MVC에서는 컨트롤러가 `SseEmitter`를 반환하는 것만으로 SSE 응답을 열 수 있습니다. 알림이 생겼을 때 이 객체의 `send()`를 호출하면 연결된 브라우저로 이벤트가 나갑니다.
 
-처음 SSE를 적용할 때 저지르기 쉬운 실수는 알림 엔티티를 `save()` 한 바로 다음 줄에서 곧바로 연결된 클라이언트에게 이벤트를 전송하는 것입니다. 언뜻 자연스러워 보이지만, 알림을 생성한 뒤 같은 트랜잭션의 뒤쪽 로직에서 예외가 발생해 전체 트랜잭션이 롤백되면 문제가 생깁니다. 사용자 화면에는 이미 새 알림 배지가 떴는데, 정작 알림함을 열어 보면 DB에는 해당 알림이 존재하지 않는 상태 불일치가 발생합니다.
+<div class="bv-info" role="note" aria-label="SseEmitter의 정의와 역할">
+  <div class="bv-info__head">
+    <span class="bv-info__icon">i</span>
+    <span>SseEmitter는 무엇을 해 주나요?</span>
+  </div>
+  <div class="bv-info__body">
+    <p><a href="https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-ann-async.html#mvc-ann-async-sse">Spring 공식 문서</a>는 <code>SseEmitter</code>를 다음과 같이 소개합니다.</p>
+    <blockquote lang="en" cite="https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-ann-async.html#mvc-ann-async-sse">
+      <p>SseEmitter (a subclass of ResponseBodyEmitter) provides support for Server-Sent Events, where events sent from the server are formatted according to the W3C SSE specification.</p>
+    </blockquote>
+    <ul class="bv-info__list">
+      <li>비동기 응답: 컨트롤러가 반환된 뒤에도 응답을 열어 두고, 다른 스레드에서 이벤트를 보낼 수 있습니다.</li>
+      <li>데이터 변환: 문자열이나 객체를 <code>HttpMessageConverter</code>로 변환해 전송합니다.</li>
+      <li>수명 관리: 타임아웃을 지정하고, 완료·타임아웃·오류 시점에 실행할 콜백을 등록할 수 있습니다.</li>
+    </ul>
+  </div>
+</div>
 
-두 번째 문제는 인스턴스 수평 확장과 함께 나타납니다. 스프링의 SSE 연결 객체인 `SseEmitter`는 열린 네트워크 소켓을 붙잡고 있는 인메모리 객체이므로 데이터베이스나 외부 캐시에 직렬화해 저장할 수 없습니다. 사용자 A의 브라우저가 로드 밸런서를 거쳐 1번 인스턴스와 SSE 연결을 맺고 있는데, 주문 완료나 재고 알림 이벤트가 2번 인스턴스에서 처리되었다고 가정해 보겠습니다. 2번 인스턴스의 로컬 메모리(`ConcurrentHashMap`)에는 사용자 A의 연결이 없으므로 알림 전송은 아무 에러 없이 건너뛰어집니다. 접속하지 않은 사용자에게 보낼 연결이 없는 것은 정상이라, 이 코드만으로는 오프라인 사용자와 다른 인스턴스에 연결된 사용자를 구분할 수 없습니다. 전송 코드에서 해당 부분만 줄이면 다음과 같습니다.
+구독 API는 인증된 사용자의 ID로 연결을 등록하고, 만들어진 `SseEmitter`를 `text/event-stream` 응답으로 반환합니다.
+
+```java
+@GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+public ResponseEntity<SseEmitter> stream(@UserId final Long userId) {
+    final SseEmitter emitter = streamManager.open(
+        subscriber -> notificationService.subscribe(userId, subscriber)
+    );
+    return ResponseEntity.ok()
+        .cacheControl(CacheControl.noStore())
+        .header("X-Accel-Buffering", "no")
+        .contentType(MediaType.TEXT_EVENT_STREAM)
+        .body(emitter);
+}
+```
+
+실제 연결은 `streamManager`가 만들고 보관합니다. 종료 콜백을 먼저 등록하고, 사용자별 구독 목록에 추가한 다음, 첫 이벤트를 보내는 순서입니다.
+
+```java
+SseEmitter open(final Function<Consumer<NotificationStreamMessage>, Runnable> subscribe) {
+    // 메트릭 기록과 예외 처리는 생략했습니다.
+    final UUID id = UUID.randomUUID();
+    final Stream stream = new Stream(id); // new SseEmitter(180_000L)을 감싼 객체
+    streams.put(id, stream);
+
+    stream.emitter.onCompletion(stream::close);
+    stream.emitter.onTimeout(() -> {
+        stream.close();
+        stream.emitter.complete();
+    });
+    stream.emitter.onError(exception -> stream.close());
+
+    stream.attach(subscribe.apply(stream::send));
+    stream.emitter.send(SseEmitter.event().name("connected").data("connected"));
+    return stream.emitter;
+}
+```
+
+연결 등록과 해제, 이벤트 전송은 서로 다른 스레드에서 일어나므로 보관소로는 `ConcurrentHashMap`을 사용했습니다. 한 사용자가 여러 탭이나 기기로 접속하는 경우도 고려했습니다. 사용자 ID 하나에 `SseEmitter` 하나만 저장하면 두 번째 탭이 첫 번째 탭의 연결을 덮어씁니다. 그래서 연결마다 별도의 UUID를 부여하고, 사용자 ID 아래에는 연결 여러 개를 집합으로 보관해 열린 탭 모두에 신호를 보냅니다.
+
+연결마다 180초 타임아웃을 설정했습니다. 이 값은 이벤트가 없는 시간이 아니라 연결 하나의 전체 수명이므로, 이벤트를 계속 보내도 180초가 지나면 연결이 끝납니다. 정상 종료(`onCompletion`)·타임아웃(`onTimeout`)·오류(`onError`) 중 어느 콜백이 먼저 호출되더라도 `AtomicBoolean` 가드로 메모리 맵에서 단 한 번만 제거되도록 맞췄습니다. 연결 직후에는 `connected` 초기 이벤트를 전송해 프록시와 브라우저가 스트림이 열린 것을 즉시 확인하게 했습니다. 이후 30초마다 빈 주석 프레임(`heartbeat`)을 보내고, 전송 중 `IOException`이 발생하면 끊어진 연결을 바로 정리해 메모리 누수를 막았습니다.
+
+서버와 브라우저 사이의 경로에도 확인할 조건이 있습니다. Nginx 같은 프록시가 응답을 버퍼에 모아 두면 서버가 보낸 이벤트가 브라우저에 늦게 도착하므로, 스트림 응답에는 `X-Accel-Buffering: no` 헤더를 넣었습니다. Nginx는 기본적으로 [60초 동안 백엔드에서 읽은 데이터가 없으면 연결을 닫습니다](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_read_timeout). 30초 간격의 `heartbeat`는 새 알림이 없는 동안에도 이 제한에 걸리지 않게 합니다. 브라우저 쪽에도 제한이 있습니다. HTTP/1.1에서는 [브라우저와 도메인 조합마다 연결을 6개까지만](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events) 열 수 있습니다. 알림 스트림을 연 탭이 여섯 개면 같은 도메인의 다른 API 요청까지 대기하므로, 여러 탭을 여는 서비스라면 HTTP/2를 함께 적용해야 합니다.
+
+스트림을 여는 메서드에는 트랜잭션을 걸지 않고 알림 조회도 넣지 않았습니다. Spring Boot는 기본적으로 요청이 끝날 때까지 영속성 컨텍스트를 유지하는 OSIV(Open Session In View)를 켜 둡니다. 이 상태에서 스트림을 열며 데이터베이스를 조회하면, 연결이 살아 있는 동안 DB 커넥션까지 함께 붙잡힐 수 있습니다. 목록 조회를 별도의 짧은 요청으로 분리한 구조가 여기서도 도움이 됩니다.
+
+여기까지는 인스턴스가 하나일 때 잘 동작합니다. 문제는 `ConcurrentHashMap`이 **그 인스턴스의 메모리에만 있다**는 점입니다. 사용자 A의 브라우저가 1번 인스턴스와 SSE 연결을 맺고 있는데, 재고 알림이 2번 인스턴스에서 만들어졌다고 가정해 보겠습니다. 2번 인스턴스의 맵에는 사용자 A의 연결이 없으므로 전송은 아무 에러 없이 건너뛰어집니다. 접속하지 않은 사용자에게 보낼 연결이 없는 것은 정상이라, 이 코드만으로는 오프라인 사용자와 다른 인스턴스에 연결된 사용자를 구분할 수 없습니다.
 
 ```java
 final Set<Consumer<NotificationStreamMessage>> listeners = subscribers.get(userId);
@@ -117,44 +286,57 @@ if (listeners == null) {
 }
 ```
 
-그렇다면 같은 사용자의 요청을 항상 같은 인스턴스로 보내는 고정 세션(Sticky Session)으로 해결할 수 있을까요? 사용자 A의 요청은 1번 인스턴스로 모을 수 있지만, 사용자 A에게 갈 알림은 다른 사용자의 요청이나 배치 작업에서도 만들어집니다. 그 작업이 2번 인스턴스에서 실행되면 결과는 같습니다. 사용자별 연결 위치를 외부 저장소에 기록하고 해당 인스턴스를 직접 호출하는 방법도 있지만, 인스턴스가 비정상 종료되면 남은 위치 정보를 정리하고 인스턴스끼리 서로의 주소를 알아야 합니다.
+그렇다면 `SseEmitter`를 Redis 같은 공유 저장소에 넣고 모든 인스턴스가 꺼내 쓰면 되지 않을까요? 객체를 저장소에 보내려면 바이트로 바꾸는 직렬화가 필요합니다. 하지만 `SseEmitter`는 `Serializable`을 구현하지 않아, 자바 기본 직렬화를 시도하면 바로 실패합니다.
 
-인스턴스 사이에 공유할 것은 연결 객체가 아니라 **알림이 생겼다는 사실**입니다. 모든 인스턴스가 그 사실을 전달받으면, 연결을 가진 인스턴스가 스스로 전송할 수 있습니다.
-
-결국 멀티 인스턴스에서도 안정적으로 동작하는 실시간 알림을 만들려면 단일 인스턴스 안에서 **언제 어떤 데이터를 내보내고 끊어진 소켓을 어떻게 정리할 것인지**부터 먼저 고정한 뒤, 인스턴스 간 브로드캐스트 채널을 연결해야 했습니다.
-
-## 본문 대신 식별자만 전달하는 SSE 설계
-
-인스턴스 간 브로커를 붙이기 전에 먼저 세운 원칙은 SSE 스트림에 알림 제목이나 본문 전체를 실어 보내지 않는다는 점이었습니다.
-
-```java
-@Transactional
-public Long execute(final CreateNotificationCommand command) {
-    final Long id = notificationRepository.save(
-        new Notification(command.userId(), command.title(), command.body())
-    ).id();
-    eventPublisher.publishEvent(new NotificationCreatedEvent(command.userId(), id));
-    return id;
-}
+```text
+java.io.NotSerializableException: org.springframework.web.servlet.mvc.method.annotation.SseEmitter
 ```
 
-알림이 저장되면 애플리케이션 내부 이벤트에는 `userId`와 `notificationId` 두 식별자만 담습니다. 최종적으로 브라우저에 전달되는 `notification` SSE 이벤트 역시 본문 없이 `notificationId`만 내보냅니다.
+다른 직렬화 도구로 필드를 복사하더라도 해결되지 않습니다. 이벤트를 내보내는 통로는 1번 인스턴스가 붙잡고 있는 HTTP 응답과 네트워크 소켓이고, 다른 인스턴스로 옮길 수 있는 데이터가 아니기 때문입니다.
+
+그러면 같은 사용자의 요청을 항상 같은 인스턴스로 보내는 고정 세션(Sticky Session)으로 해결할 수 있을까요? 사용자 A의 요청은 1번 인스턴스로 모을 수 있지만, 사용자 A에게 갈 알림은 다른 사용자의 요청이나 배치 작업에서도 만들어집니다. 그 작업이 2번 인스턴스에서 실행되면 결과는 같습니다. 사용자별 연결 위치를 외부 저장소에 기록하고 해당 인스턴스를 직접 호출하는 방법도 있지만, 인스턴스가 비정상 종료되면 남은 위치 정보를 정리하고 인스턴스끼리 서로의 주소를 알아야 합니다.
+
+인스턴스 사이에 공유할 것은 연결 객체가 아니라 **알림이 생겼다는 사실**입니다. 모든 인스턴스가 그 사실을 전달받으면, 연결을 가진 인스턴스가 스스로 전송할 수 있습니다. 다만 그 사실을 전하는 이벤트도 도중에 사라질 수 있습니다. 전달 경로를 넓히기 전에, 이벤트를 놓쳤을 때 화면이 어떻게 되는지부터 정해야 했습니다.
+
+## 이벤트를 놓쳐도 어긋나지 않는 화면
+
+가장 먼저 떠오르는 방법은 이벤트에 알림 제목과 본문을 모두 담는 것입니다. 브라우저는 받은 내용을 화면에 바로 추가하면 되므로 목록을 다시 조회할 필요가 없습니다. 하지만 이 방식은 모든 이벤트가 빠짐없이 도착해야만 맞습니다. 하나라도 놓치면 그 알림은 새로고침할 때까지 보이지 않고, 안 읽은 개수도 실제와 달라집니다.
+
+앞선 비교 시험에서도 이런 이벤트가 있었습니다. SSE로 보낸 이벤트 중 4건은 클라이언트에서 관측되지 않았습니다. 원인은 밝히지 못했지만, 이벤트에 담긴 본문만으로 화면을 그렸다면 놓쳤을 알림입니다.
+
+SSE 표준에도 끊긴 지점을 알리는 기능은 있습니다. 이벤트에 `id`를 붙이면 브라우저가 마지막 값을 기억했다가 재연결할 때 헤더로 보냅니다. [HTML 표준](https://html.spec.whatwg.org/multipage/server-sent-events.html#the-last-event-id-header)은 이 헤더를 다음과 같이 정의합니다.
+
+> The `Last-Event-ID` HTTP request header reports an EventSource object's last event ID string to the server when the user agent is to reestablish the connection.
+
+브라우저가 해 주는 일은 **마지막으로 받은 위치를 알려 주는 것까지**입니다. 그 뒤의 이벤트를 다시 보내려면 서버가 지난 이벤트를 보관해야 합니다. 인스턴스 메모리에 보관하면 다른 인스턴스로 재연결했을 때 찾을 수 없어, 앞에서 본 메모리 경계 문제가 반복됩니다. 공유 저장소에 보관하면 이미 MySQL에 있는 알림을 한 번 더 저장하고 관리해야 합니다.
+
+그래서 이벤트를 빠짐없이 전달하려 하기보다, 놓쳐도 다음 조회에서 바로잡히는 구조를 선택했습니다.
 
 > 실시간 채널은 가벼운 깨우기 신호만 전달하고, 알림 데이터의 단일 진실 원천은 데이터베이스에 남겨 둡니다.
 
-역할을 이렇게 분리하면 두 가지 장점이 생깁니다. 첫째로 뒤이어 연결할 Redis 브로드캐스트 채널에 민감한 개인 알림 문구나 큰 JSON 본문을 태우지 않아도 됩니다. 둘째로 알림 읽음 상태나 최신 목록을 실시간 스트림과 조회 API 두 군데서 중복으로 맞출 필요가 없습니다. 클라이언트는 `notificationId` 신호를 받으면 기존에 사용하던 인증된 알림 목록 API를 호출해 DB의 최신 상태를 그대로 렌더링하면 됩니다.
+브라우저가 받는 이벤트에는 알림 식별자만 있습니다. 클라이언트는 이 신호를 받으면 기존의 인증된 목록 API를 호출해 DB의 최신 상태를 그대로 그립니다.
 
-이와 함께 긴 연결을 유지하는 `SseEmitter`의 생명주기 관리도 정리했습니다. 먼저 한 사용자가 여러 탭이나 기기로 접속하는 경우를 고려했습니다. 사용자 ID 하나에 `SseEmitter` 하나만 저장하면 두 번째 탭이 첫 번째 탭의 연결을 덮어씁니다. 그래서 연결마다 별도의 UUID를 부여하고, 사용자 ID 아래에는 연결 여러 개를 집합으로 보관해 열린 탭 모두에 신호를 보냅니다.
+```text
+event:notification
+data:{"notificationId":99}
+```
 
-연결마다 180초 타임아웃을 설정했습니다. 이 값은 이벤트가 없는 시간이 아니라 연결 하나의 전체 수명이므로, 이벤트를 계속 보내도 180초가 지나면 연결이 끝납니다. 정상 종료(`onCompletion`)·타임아웃(`onTimeout`)·오류(`onError`) 중 어느 콜백이 먼저 호출되더라도 `AtomicBoolean` 가드로 메모리 맵에서 단 한 번만 제거되도록 맞췄습니다. 연결 직후에는 `connected` 초기 이벤트를 전송해 프록시와 브라우저가 스트림이 열린 것을 즉시 확인하게 했습니다. 이후 30초마다 빈 주석 프레임(`heartbeat`)을 보내고, 전송 중 `IOException`이 발생하면 끊어진 연결을 바로 정리해 메모리 누수를 막았습니다.
+이 약속은 구독 API의 응답을 직접 읽는 테스트로 고정했습니다. 알림 신호와 재조회 신호를 차례로 보낸 뒤, 식별자는 데이터로만 나가고 재전송용 `id` 필드는 붙지 않는지 확인합니다.
 
-서버와 브라우저 사이의 경로에도 확인할 조건이 있습니다. Nginx 같은 프록시가 응답을 버퍼에 모아 두면 서버가 보낸 이벤트가 브라우저에 늦게 도착하므로, 스트림 응답에는 `X-Accel-Buffering: no` 헤더를 넣었습니다. Nginx는 기본적으로 [60초 동안 백엔드에서 읽은 데이터가 없으면 연결을 닫습니다](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_read_timeout). 30초 간격의 `heartbeat`는 새 알림이 없는 동안에도 이 제한에 걸리지 않게 합니다. 브라우저 쪽에도 제한이 있습니다. HTTP/1.1에서는 [브라우저와 도메인 조합마다 연결을 6개까지만](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events) 열 수 있습니다. 알림 스트림을 연 탭이 여섯 개면 같은 도메인의 다른 API 요청까지 대기하므로, 여러 탭을 여는 서비스라면 HTTP/2를 함께 적용해야 합니다.
+```java
+receiver.get().accept(NotificationStreamMessage.notification(99L));
+receiver.get().accept(NotificationStreamMessage.syncRequired());
 
-스트림을 여는 메서드에는 트랜잭션을 걸지 않고 알림 조회도 넣지 않았습니다. Spring Boot는 기본적으로 요청이 끝날 때까지 영속성 컨텍스트를 유지하는 OSIV(Open Session In View)를 켜 둡니다. 이 상태에서 스트림을 열며 데이터베이스를 조회하면, 연결이 살아 있는 동안 DB 커넥션까지 함께 붙잡힐 수 있습니다. 목록 조회를 별도의 짧은 요청으로 분리한 구조가 여기서도 도움이 됩니다.
+assertThat(result.getResponse().getContentAsString())
+    .contains("event:notification", "\"notificationId\":99", "event:notification-sync-required", "required")
+    .doesNotContain("id:99");
+```
+
+비교 시험에서도 SSE 쪽은 식별자를 받은 뒤 목록을 조회하게 했습니다. 덕분에 관측되지 않은 4건도 재연결 후 목록 조회에서 모두 확인됐습니다. 인스턴스 사이를 오가는 메시지에 개인 알림 문구를 담지 않아도 된다는 이점도 따라옵니다. 대신 신호를 받을 때마다 목록 조회가 한 번 더 발생합니다. 초당 여러 건씩 쏟아지는 시세나 로그처럼 조회 비용이 더 커지는 데이터에는 이벤트에 내용을 직접 담는 편이 낫습니다.
 
 ## Redis Pub/Sub과 커밋 이후 발행
 
-단일 인스턴스의 연결 수명과 데이터 경계를 정리한 뒤, 멀티 인스턴스 간 이벤트 전달에는 **Redis Pub/Sub**을 도입했습니다.
+이제 알림이 생겼다는 신호를 모든 인스턴스에 전달할 차례입니다. 이 역할은 **Redis Pub/Sub**에 맡겼습니다.
 
 <div class="bv-info" role="note" aria-label="Pub/Sub의 정의">
   <div class="bv-info__head">
@@ -226,7 +408,20 @@ public Long execute(final CreateNotificationCommand command) {
   </svg>
 </figure>
 
-발행 시점은 `@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)`으로 고정했습니다. 앞선 주문이나 알림 저장 트랜잭션이 MySQL에 완전히 커밋된 뒤에야 `book:notification:created` 채널로 `userId:notificationId` 문자열이 발행됩니다(①). 채널을 구독하고 있던 모든 인스턴스는 각자 로컬 메모리에 해당 사용자의 브라우저 연결이 있는지 확인해 즉시 전달하고(②), 트랜잭션이 롤백되면 리스너 자체가 호출되지 않으므로 커밋되지 않은 알림이 화면에 먼저 노출되는 일이 사라집니다.
+전달 경로가 정해졌으니 남은 것은 발행 시점입니다. 알림을 `save()`한 바로 다음 줄에서 발행하면 자연스러워 보이지만, 같은 트랜잭션의 뒤쪽 로직에서 예외가 발생해 롤백되면 문제가 생깁니다. 사용자 화면에는 새 알림 신호가 먼저 도착했는데, 알림함을 열어 보면 DB에는 해당 알림이 없습니다. 그래서 저장 로직에서는 Redis를 직접 호출하지 않고, 두 식별자만 담은 애플리케이션 내부 이벤트를 남깁니다.
+
+```java
+@Transactional
+public Long execute(final CreateNotificationCommand command) {
+    final Long id = notificationRepository.save(
+        new Notification(command.userId(), command.title(), command.body())
+    ).id();
+    eventPublisher.publishEvent(new NotificationCreatedEvent(command.userId(), id));
+    return id;
+}
+```
+
+이 이벤트를 받아 Redis로 보내는 시점은 `@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)`으로 고정했습니다. 앞선 주문이나 알림 저장 트랜잭션이 MySQL에 완전히 커밋된 뒤에야 `book:notification:created` 채널로 `userId:notificationId` 문자열이 발행됩니다(①). 채널을 구독하고 있던 모든 인스턴스는 각자 로컬 메모리에 해당 사용자의 브라우저 연결이 있는지 확인해 즉시 전달하고(②), 트랜잭션이 롤백되면 리스너 자체가 호출되지 않으므로 커밋되지 않은 알림이 화면에 먼저 노출되는 일이 사라집니다.
 
 ```java
 @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -292,9 +487,9 @@ public void onChannelSubscribed(final byte[] channel, final long count) {
 
 Redis를 실행한 통합 테스트에서도 이 흐름을 확인했습니다. 구독자 두 개를 같은 채널에 연결한 뒤 알림 하나를 발행하자 양쪽이 모두 받았습니다. 이어서 `CLIENT KILL TYPE PUBSUB` 명령으로 두 구독 연결을 강제로 끊자, 재구독 직후 양쪽에 재동기화 신호가 전달되었고 다음 알림도 정상적으로 도착했습니다.
 
-끊기는 곳은 Redis 구독만이 아닙니다. 브라우저와 인스턴스 사이의 연결도 180초마다 끝나고, 배포나 네트워크 변경으로도 끊깁니다. SSE에는 이벤트에 `id`를 붙이면 브라우저가 재연결할 때 마지막 값을 `Last-Event-ID` 헤더로 보내는 기능이 있습니다. 하지만 이 값으로 누락분을 다시 보내려면 서버가 지난 이벤트를 보관해야 합니다. 인스턴스 메모리에 보관하면 다른 인스턴스로 재연결했을 때 찾을 수 없어, 처음의 메모리 경계 문제가 반복됩니다.
+끊기는 곳은 Redis 구독만이 아닙니다. 브라우저와 인스턴스 사이의 연결도 180초마다 끝나고, 배포나 네트워크 변경으로도 끊깁니다. 지난 이벤트를 보관하지 않기로 했으므로, 이때도 같은 방법으로 공백을 메웁니다. 연결 직후 받는 `connected` 이벤트에서도 목록 API를 다시 조회하도록 API 규약을 정했습니다.
 
-그래서 이벤트를 따로 보관하지 않고, 연결 직후 받는 `connected` 이벤트에서도 목록 API를 다시 조회하도록 API 규약을 정했습니다. 서버는 연결을 로컬 메모리에 먼저 등록한 다음 `connected`를 보냅니다. 순서가 반대라면 목록 조회와 등록 사이에 생긴 알림을 놓칠 수 있습니다. 결국 클라이언트의 동작은 하나로 모입니다. `connected`, `notification`, `notification-sync-required` 중 무엇을 받더라도 목록을 다시 조회하면 됩니다.
+서버는 연결을 로컬 메모리에 먼저 등록한 다음 `connected`를 보냅니다. 순서가 반대라면 목록 조회와 등록 사이에 생긴 알림을 놓칠 수 있습니다. 결국 클라이언트의 동작은 하나로 모입니다. `connected`, `notification`, `notification-sync-required` 중 무엇을 받더라도 목록을 다시 조회하면 됩니다.
 
 아래 시퀀스에서 상황을 바꿔 가며 신호가 오가는 순서를 확인해 보세요. 단절 중 발행에 실패한 알림이 재구독 뒤 목록 조회로 돌아오는 과정이 마지막 상황에 담겨 있습니다.
 
