@@ -13,6 +13,8 @@ import react from '@astrojs/react';
 
 import remarkCjkFriendly from 'remark-cjk-friendly';
 
+import { oldPostRedirects } from './src/data/oldPostRedirects.mjs';
+
 // 개발 서버에서만 여는 통계 대시보드. 빌드 결과물에는 포함하지 않는다.
 /** @type {import('astro').AstroIntegration} */
 const localStats = {
@@ -29,6 +31,8 @@ const localStats = {
 // https://astro.build/config
 export default defineConfig({
   site: 'https://023-dev.github.io',
+
+  redirects: oldPostRedirects,
 
   markdown: {
     remarkPlugins: [remarkCjkFriendly],
