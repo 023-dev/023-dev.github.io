@@ -55,10 +55,10 @@ export async function getPageViews(slug: string): Promise<number> {
             dimensionFilter: {
                 filter: {
                     fieldName: 'pagePath',
-                    // 이름이 겹치는 다른 글은 제외하고, 카테고리를 옮긴 글의 옛 주소(/blog/etc/slug)는 포함한다.
+                    // 이름이 겹치는 다른 글은 제외하고, 옛 주소(/slug, /blog/etc/slug)는 포함한다.
                     stringFilter: {
                         matchType: 'FULL_REGEXP',
-                        value: `/blog/(.+/)?${slug}/?`,
+                        value: `/(.+/)?${slug}/?`,
                     },
                 },
             },
