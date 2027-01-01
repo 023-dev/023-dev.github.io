@@ -1,0 +1,328 @@
+---
+// 로컬 전용 통계 대시보드. astro.config.mjs가 개발 서버에서만 /stats 로 연결한다.
+// BaseLayout을 쓰지 않는다: gtag가 대시보드 조회까지 방문으로 수집한다.
+import "../styles/global.css";
+import { getCollection } from "astro:content";
+import { getDashboard, type Dashboard, type DashboardRow } from "../lib/ga4";
+
+let data: Dashboard | null = null;
+let error = "";
+try {
+	data = await getDashboard();
+} catch (cause) {
+	error = cause instanceof Error ? cause.message : String(cause);
+}
+
+const titles = new Map((await getCollection("blog")).map((post) => [post.slug as string, post.data.title]));
+const format = (value: number) => value.toLocaleString("ko-KR");
+const shortDate = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8))}`;
+const delta = (current: number, previous: number) => {
+	if (previous === 0) return "직전 30일 기록 없음";
+	const percent = Math.round(((current - previous) / previous) * 100);
+	return `직전 30일 ${format(previous)} (${percent > 0 ? "+" : ""}${percent}%)`;
+};
+
+const today = data?.daily.at(-1);
+const tiles = data && today
+	? [
+			{ label: "오늘 방문자", value: today.visitors, note: `조회수 ${format(today.views)}` },
+			{ label: "30일 방문자", value: data.current.visitors, note: delta(data.current.visitors, data.previous.visitors) },
+			{ label: "30일 조회수", value: data.current.views, note: delta(data.current.views, data.previous.views) },
+			{ label: "누적 방문자", value: data.totalVisitors, note: "수집 시작 이후 전체" },
+		]
+	: [];
+
+const trends = data
+	? (["visitors", "views"] as const).map((key) => ({
+			title: key === "visitors" ? "일별 방문자" : "일별 조회수",
+			max: Math.max(...data.daily.map((day) => day[key]), 1),
+			days: data.daily.map((day) => ({ date: day.date, value: day[key] })),
+		}))
+	: [];
+
+const deviceNames: Record<string, string> = { desktop: "데스크톱", mobile: "모바일", tablet: "태블릿" };
+const withNames = (rows: DashboardRow[], name: (label: string) => string | undefined) =>
+	rows.map((row) => ({ ...row, label: name(row.label) ?? row.label }));
+
+const rankings = data
+	? [
+			{ title: "인기 글", unit: "조회수", rows: withNames(data.posts, (slug) => titles.get(slug)) },
+			{ title: "유입 경로", unit: "세션", rows: withNames(data.sources, (source) => (source === "(direct)" ? "직접 방문" : undefined)) },
+			{ title: "기기", unit: "방문자", rows: withNames(data.devices, (device) => deviceNames[device]) },
+			{ title: "국가", unit: "방문자", rows: data.countries },
+		].map((ranking) => ({
+			...ranking,
+			total: ranking.rows.reduce((sum, row) => sum + row.value, 0),
+			max: Math.max(...ranking.rows.map((row) => row.value), 1),
+		}))
+	: [];
+---
+
+<!doctype html>
+<html lang="ko">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width,initial-scale=1" />
+		<title>블로그 통계 (로컬)</title>
+		<script is:inline>
+			document.documentElement.dataset.theme =
+				localStorage.getItem("023-theme") === "dark" ? "dark" : "light";
+		</script>
+	</head>
+	<body>
+		<main>
+			<h1>블로그 통계</h1>
+
+			{error && (
+				<section class="card">
+					<h2>GA4 요청이 실패했습니다</h2>
+					<pre>{error}</pre>
+				</section>
+			)}
+
+			{!data && !error && (
+				<section class="card">
+					<h2>GA4 인증 정보가 없습니다</h2>
+					<p>저장소 루트의 <code>.env</code> 파일에 아래 세 값을 넣고 개발 서버를 다시 시작하세요.</p>
+					<pre>{`GA4_PROPERTY_ID=숫자로 된 속성 ID
+GOOGLE_SERVICE_ACCOUNT_EMAIL=서비스 계정 이메일
+GOOGLE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\\n...\\n-----END PRIVATE KEY-----\\n"`}</pre>
+				</section>
+			)}
+
+			{data && (
+				<>
+					<p class="muted">
+						최근 30일 기준이며 오늘은 집계 중입니다. 시간대는 {data.timeZone}입니다.
+						배포된 블로그의 방문만 집계하므로 방문자 위젯과 숫자가 다를 수 있습니다.
+					</p>
+
+					<div class="tiles">
+						{tiles.map((tile) => (
+							<section class="card">
+								<h2>{tile.label}</h2>
+								<strong>{format(tile.value)}</strong>
+								<p class="muted">{tile.note}</p>
+							</section>
+						))}
+					</div>
+
+					{trends.map((trend) => (
+						<section class="card">
+							<h2>{trend.title} <span class="muted">최대 {format(trend.max)}</span></h2>
+							<div class="columns">
+								{trend.days.map((day) => (
+									<div class="column" tabindex="0" role="img" aria-label={`${shortDate(day.date)} ${format(day.value)}`} data-tip={`${shortDate(day.date)} · ${format(day.value)}`}>
+										<i style={`height:${(day.value / trend.max) * 100}%`} />
+									</div>
+								))}
+							</div>
+							<div class="axis muted">
+								<span>{shortDate(trend.days[0].date)}</span>
+								<span>{shortDate(trend.days[trend.days.length - 1].date)}</span>
+							</div>
+						</section>
+					))}
+
+					<div class="rankings">
+						{rankings.map((ranking) => (
+							<section class="card">
+								<h2>{ranking.title} <span class="muted">{ranking.unit}</span></h2>
+								{ranking.rows.length === 0 && <p class="muted">기록이 없습니다.</p>}
+								<ol>
+									{ranking.rows.slice(0, 10).map((row) => (
+										<li>
+											<span class="name" title={row.label}>{row.label}</span>
+											<span>{format(row.value)} <span class="muted">{Math.round((row.value / ranking.total) * 100)}%</span></span>
+											<i style={`width:${(row.value / ranking.max) * 100}%`} />
+										</li>
+									))}
+								</ol>
+							</section>
+						))}
+					</div>
+
+					<details class="card">
+						<summary>일별 수치 표</summary>
+						<table>
+							<thead><tr><th>날짜</th><th>방문자</th><th>조회수</th></tr></thead>
+							<tbody>
+								{[...data.daily].reverse().map((day) => (
+									<tr><td>{day.date}</td><td>{format(day.visitors)}</td><td>{format(day.views)}</td></tr>
+								))}
+							</tbody>
+						</table>
+					</details>
+				</>
+			)}
+		</main>
+	</body>
+</html>
+
+<style>
+	body {
+		background: var(--bv-group);
+		color: var(--bv-ink);
+	}
+
+	main {
+		display: grid;
+		gap: 16px;
+		max-width: 1040px;
+		margin: 0 auto;
+		padding: 40px 20px 80px;
+	}
+
+	h1 {
+		color: var(--bv-ink);
+		font-size: 32px;
+	}
+
+	h2 {
+		margin-bottom: 12px;
+		color: var(--bv-ink);
+		font-size: 15px;
+	}
+
+	.muted {
+		color: var(--bv-muted);
+		font-size: 13px;
+		font-weight: 400;
+	}
+
+	.card {
+		min-width: 0;
+		padding: 20px;
+		border: 1px solid var(--bv-border);
+		border-radius: 16px;
+		background: var(--bv-node);
+	}
+
+	.tiles {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+		gap: 16px;
+	}
+
+	.tiles strong {
+		font-size: 32px;
+		line-height: 1.2;
+	}
+
+	pre {
+		overflow-x: auto;
+		margin-top: 12px;
+		font-family: var(--font-mono);
+		font-size: 13px;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+
+	.columns {
+		display: flex;
+		height: 140px;
+		border-bottom: 1px solid var(--bv-border-strong);
+	}
+
+	.column {
+		position: relative;
+		display: flex;
+		flex: 1;
+		align-items: flex-end;
+		justify-content: center;
+		padding: 0 1px;
+	}
+
+	.column i {
+		width: 100%;
+		max-width: 24px;
+		border-radius: 4px 4px 0 0;
+		background: var(--bv-accent);
+	}
+
+	.column:hover,
+	.column:focus-visible {
+		outline: none;
+		background: var(--bv-grid);
+	}
+
+	.column:hover::after,
+	.column:focus-visible::after {
+		content: attr(data-tip);
+		position: absolute;
+		z-index: 1;
+		bottom: 100%;
+		left: 50%;
+		padding: 4px 8px;
+		border-radius: 6px;
+		background: var(--bv-ink);
+		color: var(--bv-node);
+		font-size: 12px;
+		white-space: nowrap;
+		transform: translateX(-50%);
+	}
+
+	.axis {
+		display: flex;
+		justify-content: space-between;
+		margin-top: 6px;
+	}
+
+	.rankings {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 16px;
+	}
+
+	li {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		gap: 4px 12px;
+		margin-top: 12px;
+		font-size: 14px;
+	}
+
+	li .name {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	li i {
+		grid-column: 1 / -1;
+		height: 6px;
+		border-radius: 0 4px 4px 0;
+		background: var(--bv-accent);
+	}
+
+	summary {
+		cursor: pointer;
+		font-size: 15px;
+		font-weight: 700;
+	}
+
+	table {
+		width: 100%;
+		margin-top: 12px;
+		font-size: 14px;
+		font-variant-numeric: tabular-nums;
+	}
+
+	th,
+	td {
+		padding: 6px 0;
+		border-bottom: 1px solid var(--bv-border);
+		text-align: right;
+	}
+
+	th:first-child,
+	td:first-child {
+		text-align: left;
+	}
+
+	@media (max-width: 720px) {
+		.rankings {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+</style>

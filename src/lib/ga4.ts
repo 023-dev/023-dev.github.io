@@ -55,9 +55,10 @@ export async function getPageViews(slug: string): Promise<number> {
             dimensionFilter: {
                 filter: {
                     fieldName: 'pagePath',
+                    // 이름이 겹치는 다른 글은 제외하고, 카테고리를 옮긴 글의 옛 주소(/blog/etc/slug)는 포함한다.
                     stringFilter: {
-                        matchType: 'CONTAINS',
-                        value: slug,
+                        matchType: 'FULL_REGEXP',
+                        value: `/blog/(.+/)?${slug}/?`,
                     },
                 },
             },
@@ -146,4 +147,116 @@ export async function getVisitorStats(): Promise<VisitorStats> {
         console.error('Error fetching visitor stats:', error);
         return { today: 0, total: 0, trend: [] };
     }
+}
+
+export interface DashboardRow {
+    label: string;
+    value: number;
+}
+
+export interface Dashboard {
+    timeZone: string;
+    totalVisitors: number;
+    current: { visitors: number; views: number; sessions: number };
+    previous: { visitors: number; views: number; sessions: number };
+    daily: { date: string; visitors: number; views: number }[];
+    /** label은 글 slug */
+    posts: DashboardRow[];
+    sources: DashboardRow[];
+    devices: DashboardRow[];
+    countries: DashboardRow[];
+}
+
+const DASHBOARD_DAYS = 30;
+
+/**
+ * 로컬 대시보드(/stats)용 최근 30일 통계.
+ * 인증 정보가 없으면 null을 반환하고, API 오류는 화면에 표시하도록 그대로 던진다.
+ */
+export async function getDashboard(): Promise<Dashboard | null> {
+    const client = analyticsDataClient;
+    if (!client) return null;
+
+    const currentRange = { startDate: `${DASHBOARD_DAYS - 1}daysAgo`, endDate: 'today', name: 'current' };
+    const previousRange = {
+        startDate: `${DASHBOARD_DAYS * 2 - 1}daysAgo`,
+        endDate: `${DASHBOARD_DAYS}daysAgo`,
+        name: 'previous',
+    };
+    // 로컬 개발 서버의 방문을 제외한다.
+    const hostFilter = {
+        filter: { fieldName: 'hostName', stringFilter: { value: '023-dev.github.io' } },
+    };
+
+    const report = async (
+        dimension: string | null,
+        metrics: string[],
+        dateRanges: { startDate: string; endDate: string; name?: string }[] = [currentRange],
+        extraFilters: object[] = [],
+    ) => {
+        const [response] = await client.runReport({
+            property: `properties/${propertyId}`,
+            dateRanges,
+            dimensions: dimension ? [{ name: dimension }] : [],
+            metrics: metrics.map((name) => ({ name })),
+            dimensionFilter: { andGroup: { expressions: [hostFilter, ...extraFilters] } },
+            orderBys: [{ metric: { metricName: metrics[0] }, desc: true }],
+        });
+        const rows = (response.rows ?? []).map((row) => ({
+            label: row.dimensionValues?.[0]?.value ?? '',
+            values: (row.metricValues ?? []).map((metric) => Number(metric.value)),
+        }));
+        return { rows, timeZone: response.metadata?.timeZone || 'Asia/Seoul' };
+    };
+
+    const [total, summary, daily, pages, sources, devices, countries] = await Promise.all([
+        report(null, ['activeUsers'], [{ startDate: '2020-01-01', endDate: 'today' }]),
+        // 기간이 둘이면 GA4가 기간 이름을 차원 값으로 돌려준다.
+        report(null, ['activeUsers', 'screenPageViews', 'sessions'], [currentRange, previousRange]),
+        report('date', ['activeUsers', 'screenPageViews']),
+        report('pagePath', ['screenPageViews'], [currentRange], [
+            { filter: { fieldName: 'pagePath', stringFilter: { matchType: 'BEGINS_WITH', value: '/blog/' } } },
+        ]),
+        report('sessionSource', ['sessions']),
+        report('deviceCategory', ['activeUsers']),
+        report('country', ['activeUsers']),
+    ]);
+
+    const period = (name: string) => {
+        const [visitors = 0, views = 0, sessions = 0] =
+            summary.rows.find((row) => row.label === name)?.values ?? [];
+        return { visitors, views, sessions };
+    };
+
+    // GA4는 방문이 없는 날짜를 생략하므로 0으로 채운다.
+    const dailyByDate = new Map(daily.rows.map((row) => [row.label, row.values]));
+    const today = new Date(new Date().toLocaleDateString('en-CA', { timeZone: daily.timeZone }));
+    const days = Array.from({ length: DASHBOARD_DAYS }, (_, index) => {
+        const day = new Date(today);
+        day.setUTCDate(day.getUTCDate() - (DASHBOARD_DAYS - 1 - index));
+        const date = day.toISOString().slice(0, 10);
+        const [visitors = 0, views = 0] = dailyByDate.get(date.replaceAll('-', '')) ?? [];
+        return { date, visitors, views };
+    });
+
+    // /blog/slug 와 /blog/slug/ 를 같은 글로 합친다.
+    const viewsBySlug = new Map<string, number>();
+    for (const { label, values } of pages.rows) {
+        const slug = label.replace(/^\/blog\/|\/$/g, '');
+        if (slug) viewsBySlug.set(slug, (viewsBySlug.get(slug) ?? 0) + values[0]);
+    }
+
+    const toRows = ({ rows }: typeof sources) => rows.map(({ label, values }) => ({ label, value: values[0] }));
+
+    return {
+        timeZone: daily.timeZone,
+        totalVisitors: total.rows[0]?.values[0] ?? 0,
+        current: period('current'),
+        previous: period('previous'),
+        daily: days,
+        posts: [...viewsBySlug].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value),
+        sources: toRows(sources),
+        devices: toRows(devices),
+        countries: toRows(countries),
+    };
 }
