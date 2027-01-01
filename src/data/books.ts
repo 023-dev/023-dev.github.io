@@ -6,6 +6,7 @@ import httpDefinitiveGuide from "../assets/books/http-definitive-guide.jpg";
 import operatingSystemConcepts from "../assets/books/operating-system-concepts.jpg";
 import optimizingJava from "../assets/books/optimizing-java.jpg";
 import realMysql from "../assets/books/real-mysql.jpg";
+import systemDesignInterview from "../assets/books/system-design-interview.jpg";
 
 export interface Book {
 	/** 글 목록 주소: /books/<slug>/ */
@@ -20,6 +21,7 @@ export interface Book {
 
 // 위에 있는 책이 책장 앞쪽에 놓인다.
 export const books: Book[] = [
+	{ slug: "system-design-interview", title: "대규모 시스템 설계 기초", cover: systemDesignInterview, size: [174, 226], series: "대규모 시스템 설계 기초" },
 	{ slug: "operating-system-concepts", title: "운영체제", cover: operatingSystemConcepts, size: [189, 260], series: "운영체제" },
 	{ slug: "optimizing-java", title: "자바 최적화", cover: optimizingJava, size: [184, 235], series: "자바 최적화" },
 	{ slug: "http-definitive-guide", title: "HTTP 완벽 가이드", cover: httpDefinitiveGuide, size: [188, 240], series: "HTTP 완벽 가이드" },
