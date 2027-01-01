@@ -16,69 +16,48 @@ if (propertyId && privateKey && clientEmail) {
     });
 }
 
-// Simple in-memory cache to prevent hitting API quotas
-// Key: slug, Value: { views: number, timestamp: number }
-const cache: Record<string, { views: number; timestamp: number }> = {};
+// 모든 페이지의 조회수를 한 번에 받아 1시간 동안 재사용한다.
+let pageViewsCache: { rows: Promise<{ path: string; views: number }[]>; timestamp: number } | null = null;
 const CACHE_DURATION = 1000 * 60 * 60; // 1 hour
 
-export async function getPageViews(slug: string): Promise<number> {
-    // Return cached value if valid
-    const now = Date.now();
-    if (cache[slug] && now - cache[slug].timestamp < CACHE_DURATION) {
-        return cache[slug].views;
-    }
+async function fetchAllPageViews(client: BetaAnalyticsDataClient) {
+    const [response] = await client.runReport({
+        property: `properties/${propertyId}`,
+        dateRanges: [
+            {
+                startDate: '2020-01-01', // Count from the beginning
+                endDate: 'today',
+            },
+        ],
+        dimensions: [{ name: 'pagePath' }],
+        metrics: [{ name: 'screenPageViews' }],
+    });
+    return (response.rows ?? []).map((row) => ({
+        path: row.dimensionValues?.[0]?.value ?? '',
+        views: Number(row.metricValues?.[0]?.value ?? 0),
+    }));
+}
 
+export async function getPageViews(slug: string): Promise<number> {
     if (!analyticsDataClient) {
         console.warn('GA4 credentials not found');
         return 0;
     }
 
+    const now = Date.now();
+    if (!pageViewsCache || now - pageViewsCache.timestamp >= CACHE_DURATION) {
+        pageViewsCache = { rows: fetchAllPageViews(analyticsDataClient), timestamp: now };
+    }
+
     try {
-        const [response] = await analyticsDataClient.runReport({
-            property: `properties/${propertyId}`,
-            dateRanges: [
-                {
-                    startDate: '2020-01-01', // Count from the beginning
-                    endDate: 'today',
-                },
-            ],
-            dimensions: [
-                {
-                    name: 'pagePath',
-                },
-            ],
-            metrics: [
-                {
-                    name: 'screenPageViews',
-                },
-            ],
-            dimensionFilter: {
-                filter: {
-                    fieldName: 'pagePath',
-                    // 이름이 겹치는 다른 글은 제외하고, 옛 주소(/slug, /blog/etc/slug)는 포함한다.
-                    stringFilter: {
-                        matchType: 'FULL_REGEXP',
-                        value: `/(.+/)?${slug}/?`,
-                    },
-                },
-            },
-        });
-
-        // Sum all matching rows (e.g., /blog/slug and /blog/slug/)
-        let totalViews = 0;
-        if (response.rows) {
-            response.rows.forEach((row) => {
-                if (row.metricValues && row.metricValues[0].value) {
-                    totalViews += parseInt(row.metricValues[0].value, 10);
-                }
-            });
-        }
-
-        // Update cache
-        cache[slug] = { views: totalViews, timestamp: now };
-        return totalViews;
+        // 이름이 겹치는 다른 글은 제외하고, 옛 주소(/slug, /blog/etc/slug)는 포함한다.
+        const pattern = new RegExp(`^/(.+/)?${slug}/?$`, 'i');
+        return (await pageViewsCache.rows)
+            .filter(({ path }) => pattern.test(path))
+            .reduce((total, { views }) => total + views, 0);
     } catch (error) {
         console.error('Error fetching GA4 data:', error);
+        pageViewsCache = null; // 다음 호출에서 다시 시도한다.
         return 0; // Fallback
     }
 }

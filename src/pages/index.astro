@@ -4,11 +4,24 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 import BookGrid from "../components/BookGrid.astro";
 import PostListItem from "../components/PostListItem.astro";
 import { books } from "../data/books";
+import { getPageViews } from "../lib/ga4";
 
-const recentPosts = (await getCollection("blog"))
+const posts = (await getCollection("blog"))
 	.filter((post) => post.data.visible !== false)
-	.sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf())
-	.slice(0, 5);
+	.sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf());
+const recentPosts = posts.slice(0, 5);
+
+// 책 정리 글은 아래 '읽은 책'에서 볼 수 있으므로 인기 글에서 제외한다.
+const viewedPosts = [];
+for (const post of posts) {
+	if (books.some(({ series }) => series === post.data.series)) continue;
+	const views = await getPageViews(post.slug);
+	if (views > 0) viewedPosts.push({ post, views });
+}
+const popularPosts = viewedPosts
+	.sort((a, b) => b.views - a.views)
+	.slice(0, 5)
+	.map(({ post }) => post);
 const description =
 	"Java, Spring, 백엔드 아키텍처와 안정적인 소프트웨어를 만드는 기술 기록 — 023 DEV.";
 const siteUrl = new URL("/", Astro.site ?? Astro.url).toString();
@@ -47,6 +60,19 @@ const homeJsonLd = {
 <BaseLayout title="023 tech · Tech Blog" {description} canonical="/" jsonLd={homeJsonLd} wide={true}>
 	<div class="blog-home">
 		<h1 class="sr-only">023 tech 블로그</h1>
+
+		{
+			popularPosts.length > 0 && (
+				<section>
+					<div class="section-heading">
+						<h2>인기 글</h2>
+					</div>
+					<ul class="post-list">
+						{popularPosts.map((post) => <PostListItem post={post} />)}
+					</ul>
+				</section>
+			)
+		}
 
 		<section>
 			<div class="section-heading">
