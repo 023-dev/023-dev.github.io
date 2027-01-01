@@ -474,7 +474,8 @@ body {
 }
 
 .post-list .post-card__media {
-    height: 150px;
+    height: auto;
+    aspect-ratio: 16 / 10;
 }
 
 .post-list .post-card__body {
@@ -489,6 +490,7 @@ body {
 .post-list .post-card__excerpt {
     max-width: 720px;
     font-size: 15px;
+    overflow-wrap: anywhere;
 }
 
 .post-list .post-card__meta {
@@ -1846,10 +1848,6 @@ body {
         grid-template-columns: minmax(0, 1fr);
     }
 
-    .post-list .post-card__media {
-        height: 86px;
-    }
-
     .post-list .post-card__title {
         font-size: 17px;
     }
@@ -1956,8 +1954,7 @@ body {
     }
 
     .featured-post__media,
-    .post-grid .post-card__media,
-    .post-list .post-card__media {
+    .post-grid .post-card__media {
         min-height: 0;
         height: auto;
         aspect-ratio: 800 / 295;
@@ -1966,10 +1963,6 @@ body {
     .post-grid {
         grid-template-columns: 1fr;
         gap: 40px;
-    }
-
-    .post-list .post-card__link {
-        display: block;
     }
 }
 
@@ -2007,14 +2000,12 @@ body {
     }
 
     .featured-post__media,
-    .post-grid .post-card__media,
-    .post-list .post-card__media {
+    .post-grid .post-card__media {
         border-radius: 0;
     }
 
     .featured-post__content,
-    .post-grid .post-card__body,
-    .post-list .post-card__body {
+    .post-grid .post-card__body {
         padding: 16px;
     }
 
@@ -2036,15 +2027,13 @@ body {
 
 @media (max-width: 575px) {
     .featured-post__media,
-    .post-grid .post-card__media,
-    .post-list .post-card__media {
+    .post-grid .post-card__media {
         width: calc(100% + 32px);
         margin-left: -16px;
     }
 
     .featured-post__content,
-    .post-grid .post-card__body,
-    .post-list .post-card__body {
+    .post-grid .post-card__body {
         padding-right: 0;
         padding-left: 0;
     }
@@ -2257,6 +2246,11 @@ body {
 .post-list .post-card__media img {
     object-fit: contain;
     background: var(--openai-page);
+}
+
+/* 비율이 다른 이미지도 잘리지 않고 같은 크기의 상자로 보이게 한다. */
+.post-list .post-card__media img {
+    background: var(--openai-surface);
 }
 
 /* 책을 읽고 쓴 글은 모든 화면에서 표지를 왼쪽에 작게 둔다. */
