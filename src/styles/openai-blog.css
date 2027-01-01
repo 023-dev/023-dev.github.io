@@ -540,7 +540,7 @@ body {
 .topic-chip.is-active {
     border-color: var(--openai-ink);
     background: var(--openai-ink);
-    color: #fff;
+    color: var(--openai-page);
 }
 
 .article-page {
