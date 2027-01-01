@@ -110,7 +110,6 @@ export default function Header() {
                     </a>
 
                     <div className="header-actions">
-                        <a className="header-link" href="/books/">Books</a>
                         <a className="header-dashboard" href="https://github.com/023-dev/023-dev.github.io">
                             GitHub
                             <svg viewBox="0 0 24 24" aria-hidden="true">
