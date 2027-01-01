@@ -2,6 +2,7 @@
 import { Image } from "astro:assets";
 import type { CollectionEntry } from "astro:content";
 import FormattedDate from "./FormattedDate.astro";
+import { books } from "../data/books";
 import { getPostExcerpt } from "../utils/postExcerpt";
 
 interface Props {
@@ -9,18 +10,29 @@ interface Props {
 }
 
 const { post } = Astro.props;
+// 책을 읽고 쓴 글은 heroImage 대신 그 책의 표지를 보여 준다.
+const book = books.find(({ series }) => series === post.data.series);
+const preview = book?.cover ?? post.data.heroImage;
 const excerpt = post.data.description ?? getPostExcerpt(post.body);
 ---
 
 <li class="post-card">
 	<a
 		href={`/blog/${post.slug}/`}
-		class:list={["post-card__link", !post.data.heroImage && "post-card__link--no-media"]}
+		class:list={[
+			"post-card__link",
+			!preview && "post-card__link--no-media",
+			book && "post-card__link--book",
+		]}
 	>
 		{
-			post.data.heroImage && (
+			preview && (
 				<div class="post-card__media">
-					<Image src={post.data.heroImage} alt={post.data.title} />
+					{book ? (
+						<Image src={book.cover} alt={`${book.title} 표지`} width={120} densities={[1, 2]} />
+					) : (
+						<Image src={preview} alt={post.data.title} />
+					)}
 				</div>
 			)
 		}

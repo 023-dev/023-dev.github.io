@@ -2259,6 +2259,38 @@ body {
     background: var(--openai-page);
 }
 
+/* 책을 읽고 쓴 글은 모든 화면에서 표지를 왼쪽에 작게 둔다. */
+.post-list .post-card__link.post-card__link--book {
+    display: grid;
+    grid-template-columns: 104px minmax(0, 1fr);
+    align-items: start;
+    gap: 24px;
+}
+
+.post-list .post-card__link--book .post-card__media {
+    width: auto;
+    height: auto;
+    margin: 0;
+    aspect-ratio: auto;
+    border-radius: 2px 6px 6px 2px;
+    box-shadow: 0 0 0 1px var(--openai-line);
+}
+
+.post-list .post-card__link--book .post-card__media img {
+    height: auto;
+}
+
+.post-list .post-card__link--book .post-card__body {
+    padding: 0;
+}
+
+@media (max-width: 767px) {
+    .post-list .post-card__link.post-card__link--book {
+        grid-template-columns: 72px minmax(0, 1fr);
+        gap: 16px;
+    }
+}
+
 @media (max-width: 767px) {
     .search-backdrop {
         padding: 80px 12px 12px;
