@@ -193,6 +193,31 @@ const breadcrumbJsonLd = {
 </BaseLayout>
 
 <script>
+	// 본문을 25·50·75·90% 지점까지 읽으면 GA4에 read_25 같은 이벤트를 한 번씩 보낸다.
+	function gtag(..._args: unknown[]) {
+		// gtag.js는 배열이 아니라 arguments 객체만 처리한다.
+		(window as unknown as { dataLayer: unknown[] }).dataLayer.push(arguments);
+	}
+
+	let readDepth: AbortController | undefined;
+	document.addEventListener("astro:before-swap", () => readDepth?.abort());
+	document.addEventListener("astro:page-load", () => {
+		const body = document.querySelector(".article-content > .prose");
+		if (!body) return;
+
+		const controller = new AbortController();
+		readDepth = controller;
+		const remaining = [25, 50, 75, 90];
+		const report = () => {
+			const { top, height } = body.getBoundingClientRect();
+			const percent = ((window.innerHeight - top) / height) * 100;
+			while (remaining.length > 0 && percent >= remaining[0]) gtag("event", `read_${remaining.shift()}`);
+			if (remaining.length === 0) controller.abort();
+		};
+		window.addEventListener("scroll", report, { passive: true, signal: controller.signal });
+		report();
+	});
+
 	document.addEventListener("astro:page-load", () => {
 		const viewCountElement = document.getElementById("view-count");
 		if (!viewCountElement) return;

@@ -3,7 +3,8 @@
 // BaseLayout을 쓰지 않는다: gtag가 대시보드 조회까지 방문으로 수집한다.
 import "../styles/global.css";
 import { getCollection } from "astro:content";
-import { getDashboard, type Dashboard, type DashboardRow } from "../lib/ga4";
+import { getDashboard, type Dashboard } from "../lib/ga4";
+import { getSearchStats, type SearchStats } from "../lib/searchConsole";
 
 let data: Dashboard | null = null;
 let error = "";
@@ -11,6 +12,16 @@ try {
 	data = await getDashboard();
 } catch (cause) {
 	error = cause instanceof Error ? cause.message : String(cause);
+}
+
+let search: SearchStats | null = null;
+let searchError = "";
+if (data) {
+	try {
+		search = await getSearchStats();
+	} catch (cause) {
+		searchError = cause instanceof Error ? cause.message : String(cause);
+	}
 }
 
 const titles = new Map((await getCollection("blog")).map((post) => [post.slug as string, post.data.title]));
@@ -22,40 +33,64 @@ const delta = (current: number, previous: number) => {
 	return `직전 30일 ${format(previous)} (${percent > 0 ? "+" : ""}${percent}%)`;
 };
 
+const duration = (seconds: number) => {
+	const rounded = Math.round(seconds);
+	return rounded < 60 ? `${rounded}초` : `${Math.floor(rounded / 60)}분 ${rounded % 60}초`;
+};
+const pageName = (path: string) => {
+	if (path === "/") return "홈";
+	if (path === "/blog/") return "글 목록";
+	return titles.get(path.replace(/^\/blog\/|\/$/g, "")) ?? path;
+};
+const sourceName = (source: string) => (source === "(direct)" ? "직접 방문" : source);
+const deviceNames: Record<string, string> = { desktop: "데스크톱", mobile: "모바일", tablet: "태블릿" };
+const deviceName = (device: string) => deviceNames[device] ?? device;
+
+const visitorTypeNames: Record<string, string> = { new: "신규", returning: "재방문" };
+
+const perVisit = ({ seconds, engaged }: Dashboard["current"]) => (engaged > 0 ? seconds / engaged : 0);
 const today = data?.daily.at(-1);
 const tiles = data && today
 	? [
-			{ label: "오늘 방문자", value: today.visitors, note: `조회수 ${format(today.views)}` },
-			{ label: "30일 방문자", value: data.current.visitors, note: delta(data.current.visitors, data.previous.visitors) },
-			{ label: "30일 조회수", value: data.current.views, note: delta(data.current.views, data.previous.views) },
-			{ label: "누적 방문자", value: data.totalVisitors, note: "수집 시작 이후 전체" },
+			{ label: "오늘 실제 방문", value: format(today.engaged), note: `조회수 ${format(today.views)}` },
+			{ label: "30일 실제 방문", value: format(data.current.engaged), note: `${delta(data.current.engaged, data.previous.engaged)} · 전체 방문 ${format(data.current.sessions)}` },
+			{ label: "30일 조회수", value: format(data.current.views), note: delta(data.current.views, data.previous.views) },
+			{ label: "방문당 체류", value: duration(perVisit(data.current)), note: `직전 30일 ${duration(perVisit(data.previous))}` },
 		]
 	: [];
 
 const trends = data
-	? (["visitors", "views"] as const).map((key) => ({
-			title: key === "visitors" ? "일별 방문자" : "일별 조회수",
+	? (["engaged", "views"] as const).map((key) => ({
+			title: key === "engaged" ? "일별 실제 방문" : "일별 조회수",
 			max: Math.max(...data.daily.map((day) => day[key]), 1),
 			days: data.daily.map((day) => ({ date: day.date, value: day[key] })),
 		}))
 	: [];
 
-const deviceNames: Record<string, string> = { desktop: "데스크톱", mobile: "모바일", tablet: "태블릿" };
-const withNames = (rows: DashboardRow[], name: (label: string) => string | undefined) =>
-	rows.map((row) => ({ ...row, label: name(row.label) ?? row.label }));
-
 const rankings = data
 	? [
-			{ title: "인기 글", unit: "조회수", rows: withNames(data.posts, (slug) => titles.get(slug)) },
-			{ title: "유입 경로", unit: "세션", rows: withNames(data.sources, (source) => (source === "(direct)" ? "직접 방문" : undefined)) },
-			{ title: "기기", unit: "방문자", rows: withNames(data.devices, (device) => deviceNames[device]) },
-			{ title: "국가", unit: "방문자", rows: data.countries },
+			{ title: "유입 경로", rows: data.sources.map((row) => ({ ...row, label: sourceName(row.label) })) },
+			{ title: "국가", rows: data.countries },
+			{ title: "기기", rows: data.devices.map((row) => ({ ...row, label: deviceName(row.label) })) },
+			{ title: "신규와 재방문", rows: data.visitorTypes.map((row) => ({ ...row, label: visitorTypeNames[row.label] ?? row.label })) },
+			{ title: "첫 진입 페이지", rows: data.landings.map((row) => ({ ...row, label: pageName(row.label) })) },
+			{ title: "외부 링크", unit: "클릭", rows: data.outbound.map((row) => ({ ...row, label: row.label.replace(/^https?:\/\//, "") })) },
 		].map((ranking) => ({
+			unit: "실제 방문",
 			...ranking,
 			total: ranking.rows.reduce((sum, row) => sum + row.value, 0),
 			max: Math.max(...ranking.rows.map((row) => row.value), 1),
 		}))
 	: [];
+const searchTables = search
+	? [
+			{ title: "검색어", rows: search.queries },
+			{ title: "페이지", rows: search.pages.map((row) => ({ ...row, label: pageName(new URL(row.label).pathname) })) },
+		]
+	: [];
+const percent = (part: number, whole: number) => (whole > 0 ? `${((part / whole) * 100).toFixed(1)}%` : "–");
+const minuteLabel = (minute: string) =>
+	`${Number(minute.slice(4, 6))}/${Number(minute.slice(6, 8))} ${minute.slice(8, 10)}:${minute.slice(10, 12)}`;
 ---
 
 <!doctype html>
@@ -93,15 +128,19 @@ GOOGLE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\\n...\\n-----END PRIVATE KEY----
 			{data && (
 				<>
 					<p class="muted">
-						최근 30일 기준이며 오늘은 집계 중입니다. 시간대는 {data.timeZone}입니다.
-						배포된 블로그의 방문만 집계하므로 방문자 위젯과 숫자가 다를 수 있습니다.
+						최근 30일 기준이며 최근 1~2일은 집계가 늦을 수 있습니다. 시간대는 {data.timeZone}입니다.
+						실제 방문은 10초 넘게 머물거나 2페이지 이상 본 방문입니다. 대부분의 봇은 여기서 빠집니다.
+					</p>
+					<p class="muted">
+						내 방문 제외: 쓰는 브라우저마다 <a href="https://023-dev.github.io/?owner=1">이 링크</a>를 한 번 여세요.
+						<a href="https://023-dev.github.io/?owner=0">해제</a>
 					</p>
 
 					<div class="tiles">
 						{tiles.map((tile) => (
 							<section class="card">
 								<h2>{tile.label}</h2>
-								<strong>{format(tile.value)}</strong>
+								<strong>{tile.value}</strong>
 								<p class="muted">{tile.note}</p>
 							</section>
 						))}
@@ -124,6 +163,93 @@ GOOGLE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\\n...\\n-----END PRIVATE KEY----
 						</section>
 					))}
 
+					<section class="card">
+						<h2>페이지별 <span class="muted">조회수 상위 20개. 읽은 위치는 본문의 해당 지점까지 내려간 횟수</span></h2>
+						<div class="scroll">
+							<table>
+								<thead><tr><th>페이지</th><th>조회수</th><th>방문자</th><th>1인당 체류</th><th>25%</th><th>50%</th><th>75%</th><th>90%</th></tr></thead>
+								<tbody>
+									{data.pages.slice(0, 20).map((page) => (
+										<tr>
+											<td class="name" title={page.path}>{pageName(page.path)}</td>
+											<td>{format(page.views)}</td>
+											<td>{format(page.visitors)}</td>
+											<td>{page.visitors > 0 ? duration(page.seconds / page.visitors) : "–"}</td>
+											{page.depth.map((count) => <td>{count > 0 ? format(count) : "–"}</td>)}
+										</tr>
+									))}
+								</tbody>
+							</table>
+						</div>
+					</section>
+
+					<section class="card">
+						<h2>최근 조회 <span class="muted">최근 30건. 체류 시간이 없는 조회는 제외. 도시는 IP 기반 추정</span></h2>
+						<div class="scroll">
+							<table>
+								<thead><tr><th>시각</th><th class="name">페이지</th><th>지역</th><th>기기</th><th>유입</th></tr></thead>
+								<tbody>
+									{data.recent.slice(0, 30).map((view) => (
+										<tr>
+											<td>{minuteLabel(view.minute)}</td>
+											<td class="name" title={view.path}>{pageName(view.path)}</td>
+											<td>{view.place}</td>
+											<td>{deviceName(view.device)}</td>
+											<td>{sourceName(view.source)}</td>
+										</tr>
+									))}
+								</tbody>
+							</table>
+						</div>
+					</section>
+
+					<section class="card">
+						<h2>글을 읽은 뒤 이동 <span class="muted">상위 10개. 사이트 안에서 다음에 연 페이지</span></h2>
+						<div class="scroll">
+							<table>
+								<thead><tr><th class="name">읽은 글</th><th class="name">다음 페이지</th><th>횟수</th></tr></thead>
+								<tbody>
+									{data.moves.slice(0, 10).map((move) => (
+										<tr>
+											<td class="name" title={move.from}>{pageName(move.from)}</td>
+											<td class="name" title={move.to}>{pageName(move.to)}</td>
+											<td>{format(move.value)}</td>
+										</tr>
+									))}
+								</tbody>
+							</table>
+						</div>
+					</section>
+
+					<section class="card">
+						<h2>구글 검색 <span class="muted">최근 30일. 2~3일 늦게 집계되며, 검색이 적은 검색어는 구글이 숨김</span></h2>
+						{searchError && <pre>{searchError}</pre>}
+						{search && (
+							<p>
+								노출 {format(search.total.impressions)} · 클릭 {format(search.total.clicks)} ·
+								클릭률 {percent(search.total.clicks, search.total.impressions)}
+							</p>
+						)}
+						{searchTables.filter((table) => table.rows.length > 0).map((table) => (
+							<div class="scroll">
+								<table>
+									<thead><tr><th class="name">{table.title}</th><th>노출</th><th>클릭</th><th>클릭률</th><th>평균 순위</th></tr></thead>
+									<tbody>
+										{table.rows.map((row) => (
+											<tr>
+												<td class="name" title={row.label}>{row.label}</td>
+												<td>{format(row.impressions)}</td>
+												<td>{format(row.clicks)}</td>
+												<td>{percent(row.clicks, row.impressions)}</td>
+												<td>{row.position.toFixed(1)}</td>
+											</tr>
+										))}
+									</tbody>
+								</table>
+							</div>
+						))}
+					</section>
+
 					<div class="rankings">
 						{rankings.map((ranking) => (
 							<section class="card">
@@ -145,10 +271,10 @@ GOOGLE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\\n...\\n-----END PRIVATE KEY----
 					<details class="card">
 						<summary>일별 수치 표</summary>
 						<table>
-							<thead><tr><th>날짜</th><th>방문자</th><th>조회수</th></tr></thead>
+							<thead><tr><th>날짜</th><th>실제 방문</th><th>조회수</th></tr></thead>
 							<tbody>
 								{[...data.daily].reverse().map((day) => (
-									<tr><td>{day.date}</td><td>{format(day.visitors)}</td><td>{format(day.views)}</td></tr>
+									<tr><td>{day.date}</td><td>{format(day.engaged)}</td><td>{format(day.views)}</td></tr>
 								))}
 							</tbody>
 						</table>
@@ -270,7 +396,7 @@ GOOGLE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\\n...\\n-----END PRIVATE KEY----
 
 	.rankings {
 		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: 16px;
 	}
 
@@ -318,6 +444,32 @@ GOOGLE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\\n...\\n-----END PRIVATE KEY----
 	th:first-child,
 	td:first-child {
 		text-align: left;
+	}
+
+	a {
+		text-decoration: underline;
+	}
+
+	.scroll {
+		overflow-x: auto;
+	}
+
+	.scroll table {
+		min-width: 720px;
+	}
+
+	.scroll td,
+	.scroll th {
+		padding-right: 12px;
+		white-space: nowrap;
+	}
+
+	th.name,
+	td.name {
+		max-width: 340px;
+		overflow: hidden;
+		text-align: left;
+		text-overflow: ellipsis;
 	}
 
 	@media (max-width: 720px) {

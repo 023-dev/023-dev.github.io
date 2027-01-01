@@ -49,6 +49,12 @@ const GA4_MEASUREMENT_ID =
 	src={`https://www.googletagmanager.com/gtag/js?id=${GA4_MEASUREMENT_ID}`}
 ></script>
 <script define:vars={{ GA4_MEASUREMENT_ID }}>
+	// ?owner=1 로 한 번 접속한 브라우저는 통계에서 제외한다. ?owner=0 으로 해제한다.
+	const owner = new URLSearchParams(window.location.search).get("owner");
+	if (owner === "1") localStorage.setItem("023-owner", "1");
+	if (owner === "0") localStorage.removeItem("023-owner");
+	if (localStorage.getItem("023-owner")) window[`ga-disable-${GA4_MEASUREMENT_ID}`] = true;
+
 	window.dataLayer = window.dataLayer || [];
 	function gtag() {
 		dataLayer.push(arguments);
