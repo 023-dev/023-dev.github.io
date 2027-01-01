@@ -63,7 +63,7 @@ const homeJsonLd = {
 				<h2>읽은 책</h2>
 				<a href="/books/">전체 책 보기 →</a>
 			</div>
-			<BookGrid books={books.slice(0, 4)} />
+			<BookGrid books={books.slice(0, 7)} />
 		</section>
 	</div>
 </BaseLayout>
@@ -76,6 +76,15 @@ const homeJsonLd = {
 	}
 
 	.home-books {
-		--book-columns: 4;
+		--book-columns: 7;
+		--book-columns-mobile: 3;
+		--book-gap: 28px;
+		--book-gap-mobile: 16px;
+	}
+
+	@media (min-width: 768px) and (max-width: 1023px) {
+		.home-books {
+			--book-columns: 4;
+		}
 	}
 </style>

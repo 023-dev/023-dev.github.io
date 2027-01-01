@@ -13,11 +13,11 @@ const items = await Promise.all(
 ---
 
 <ul class="book-grid">
-	{items.map(({ slug, title, cover, hasPosts }) => {
+	{items.map(({ slug, title, cover, size: [width, height], hasPosts }) => {
 		const href = hasPosts ? `/books/${slug}/` : undefined;
 		const Tag = href ? "a" : "div";
 		return (
-			<li>
+			<li style={`--w: ${width}; --h: ${height}`}>
 				<Tag class="book" href={href}>
 					<span class="book-pages" />
 					<span class="book-leaf book-leaf--back" />
@@ -32,14 +32,23 @@ const items = await Promise.all(
 </ul>
 
 <style>
+	/* 모든 책을 같은 배율로 줄여 실제 크기 차이를 보여 준다.
+	   배율은 폭 190mm인 책이 한 줄에 --book-columns권 들어가는 값이다. */
 	.book-grid {
-		display: grid;
-		grid-template-columns: repeat(var(--book-columns, 3), minmax(0, 1fr));
+		--columns: var(--book-columns, 3);
+		--gap: var(--book-gap, 48px);
+		container-type: inline-size;
+		display: flex;
+		flex-wrap: wrap;
 		align-items: end;
-		gap: 48px;
+		gap: var(--gap);
 		margin: 0;
 		padding: 0;
 		list-style: none;
+	}
+
+	.book-grid li {
+		width: calc((100cqw - (var(--columns) - 1) * var(--gap)) / (var(--columns) * 190) * var(--w));
 	}
 
 	.book {
@@ -99,6 +108,8 @@ const items = await Promise.all(
 		display: block;
 		width: 100%;
 		height: auto;
+		aspect-ratio: var(--w) / var(--h);
+		object-fit: cover;
 	}
 
 	/* 책등 접힘선과 테두리. 흰 표지도 배경과 구분된다. */
@@ -127,8 +138,9 @@ const items = await Promise.all(
 
 	@media (max-width: 767px) {
 		.book-grid {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-			gap: 32px 28px;
+			--columns: var(--book-columns-mobile, 2);
+			--gap: var(--book-gap-mobile, 28px);
+			row-gap: 32px;
 		}
 	}
 
