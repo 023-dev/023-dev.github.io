@@ -1,0 +1,150 @@
+---
+import type { CollectionEntry } from "astro:content";
+import PostListItem from "./PostListItem.astro";
+
+interface Props {
+	posts: CollectionEntry<"blog">[];
+}
+
+const { posts } = Astro.props;
+---
+
+<section class="popular-posts" data-popular-posts>
+	<div class="section-heading">
+		<h2>인기 글</h2>
+		<div class="popular-posts__actions">
+			<button type="button" data-direction="-1" aria-label="이전 인기 글" disabled>←</button>
+			<button type="button" data-direction="1" aria-label="다음 인기 글">→</button>
+			<a href="/blog/">전체 글 보기 →</a>
+		</div>
+	</div>
+	<ul class="popular-posts__track">
+		{posts.map((post) => <PostListItem post={post} />)}
+	</ul>
+</section>
+
+<script>
+	document.addEventListener("astro:page-load", () => {
+		const section = document.querySelector("[data-popular-posts]");
+		const track = section?.querySelector("ul");
+		const buttons = section?.querySelectorAll<HTMLButtonElement>("button[data-direction]");
+		if (!track || !buttons) return;
+
+		const update = () => {
+			const end = track.scrollWidth - track.clientWidth;
+			buttons.forEach((button) => {
+				button.disabled =
+					button.dataset.direction === "1" ? track.scrollLeft >= end - 1 : track.scrollLeft <= 1;
+			});
+		};
+
+		buttons.forEach((button) => {
+			button.addEventListener("click", () => {
+				const [first, second] = track.children;
+				const step = second.getBoundingClientRect().left - first.getBoundingClientRect().left;
+				track.scrollBy({ left: step * Number(button.dataset.direction) });
+			});
+		});
+		track.addEventListener("scroll", update, { passive: true });
+		new ResizeObserver(update).observe(track);
+	});
+</script>
+
+<style>
+	.section-heading {
+		align-items: center;
+		margin-top: 0;
+		padding-top: 0;
+		border-top: 0;
+	}
+
+	.popular-posts__actions {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.popular-posts__actions a {
+		margin-left: 8px;
+	}
+
+	.popular-posts__actions button {
+		width: 32px;
+		height: 32px;
+		border: 1px solid var(--openai-line);
+		border-radius: 999px;
+		background: transparent;
+		color: var(--openai-ink);
+		cursor: pointer;
+	}
+
+	.popular-posts__actions button:hover:not(:disabled) {
+		background: var(--openai-hover);
+	}
+
+	.popular-posts__actions button:disabled {
+		opacity: 0.35;
+		cursor: default;
+	}
+
+	.popular-posts__track {
+		display: grid;
+		grid-auto-columns: 46%;
+		grid-auto-flow: column;
+		gap: 20px;
+		margin: 0;
+		padding: 0;
+		overflow-x: auto;
+		list-style: none;
+		scroll-snap-type: x mandatory;
+		scrollbar-width: none;
+	}
+
+	.popular-posts__track::-webkit-scrollbar {
+		display: none;
+	}
+
+	.popular-posts__track :global(.post-card) {
+		overflow: hidden;
+		border: 1px solid var(--openai-line);
+		border-radius: 14px;
+		scroll-snap-align: start;
+	}
+
+	.popular-posts__track :global(.post-card__link:focus-visible) {
+		outline-offset: -3px;
+	}
+
+	.popular-posts__track :global(.post-card__media) {
+		height: auto;
+		aspect-ratio: 16 / 10;
+		border-radius: 0;
+	}
+
+	.popular-posts__track :global(.post-card__media img) {
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+	}
+
+	.popular-posts__track :global(.post-card__body) {
+		padding: 20px;
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		.popular-posts__track {
+			scroll-behavior: smooth;
+		}
+	}
+
+	@media (max-width: 767px) {
+		.popular-posts__track {
+			grid-auto-columns: 86%;
+			gap: 12px;
+		}
+
+		.popular-posts__track :global(.post-card__body) {
+			padding: 16px;
+		}
+	}
+</style>

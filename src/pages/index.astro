@@ -2,6 +2,7 @@
 import { getCollection } from "astro:content";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import BookGrid from "../components/BookGrid.astro";
+import PopularPosts from "../components/PopularPosts.astro";
 import PostListItem from "../components/PostListItem.astro";
 import { books } from "../data/books";
 import { popularPostSlugs } from "../data/popularPosts";
@@ -51,18 +52,7 @@ const homeJsonLd = {
 	<div class="blog-home">
 		<h1 class="sr-only">023 tech 블로그</h1>
 
-		{
-			popularPosts.length > 0 && (
-				<section>
-					<div class="section-heading">
-						<h2>인기 글</h2>
-					</div>
-					<ul class="post-list">
-						{popularPosts.map((post) => <PostListItem post={post} />)}
-					</ul>
-				</section>
-			)
-		}
+		<PopularPosts posts={popularPosts} />
 
 		<section>
 			<div class="section-heading">
@@ -85,12 +75,6 @@ const homeJsonLd = {
 </BaseLayout>
 
 <style>
-	.blog-home > section:first-of-type .section-heading {
-		margin-top: 0;
-		padding-top: 0;
-		border-top: 0;
-	}
-
 	.home-books {
 		--book-columns: 7;
 		--book-columns-mobile: 3;
